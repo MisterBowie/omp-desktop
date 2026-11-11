@@ -45,11 +45,11 @@ async function harness() {
       for (const listener of container._listeners.click ?? []) listener(event);
     });
   };
-  const render = (question) =>
+  const render = (question, { requestId = "q-1", key = JSON.stringify(question) } = {}) =>
     act(async () =>
       root.render(createElement(I18nextProvider, { i18n }, createElement(AskToolCard, {
-        key: JSON.stringify(question),
-        request: { requestId: "q-1", sessionId: "s", toolCallId: "q-1", questions: [question] },
+        key,
+        request: { requestId, sessionId: "s", toolCallId: requestId, questions: [question] },
       }))),
     );
   const cleanup = async () => {
@@ -98,3 +98,31 @@ test("mounted: picking a listed option still submits its exact label", async () 
     await h.cleanup();
   }
 });
+
+test("mounted: a submitted card stays busy, so the next request needs its own mount", async () => {
+  const h = await harness();
+  try {
+    const submitted = [];
+    // The store removes the head ask only after the IPC settles; keep it pending.
+    h.useAppStore.setState({ resolveAsk: (sessionId, resolution) => { submitted.push(resolution.requestId); return new Promise(() => {}); } });
+    const question = { question: "First?", options: ["a", "b"], multiSelect: false, allowCustom: false };
+    const buttons = () => h.nodes(h.container).filter((node) => node.nodeName?.toLowerCase() === "button");
+    const submit = () => buttons().find((node) => h.text(node) === catalogs.en.askTool.submit);
+    await h.render(question, { requestId: "q-1", key: "same" });
+    await h.click(buttons().find((node) => h.text(node).includes("a")));
+    await h.click(submit());
+    assert.deepEqual(submitted, ["q-1"]);
+    // Reusing the instance for the next question would inherit the busy state.
+    await h.render({ ...question, question: "Second?" }, { requestId: "q-2", key: "same" });
+    assert.equal(submit().disabled ?? submit().attributes?.disabled !== undefined, true);
+    // A mount per request (Composer keys the card by requestId) is answerable again.
+    await h.render({ ...question, question: "Second?" }, { requestId: "q-2", key: "q-2" });
+    assert.notEqual(Boolean(submit().disabled), true);
+    await h.click(buttons().find((node) => h.text(node).includes("b")));
+    await h.click(submit());
+    assert.deepEqual(submitted, ["q-1", "q-2"]);
+  } finally {
+    await h.cleanup();
+  }
+});
+

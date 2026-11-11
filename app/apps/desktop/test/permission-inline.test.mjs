@@ -169,6 +169,8 @@ test("asktool card is a stepwise, non-expiring composer question surface", () =>
   assert.match(storeSource, /event\.type === "asktool_request"/);
   assert.match(askCardSource, /current\.multiSelect/);
   assert.match(askCardSource, /customOption/);
+  // Each request mounts its own card: drafts and the submitted state never carry over.
+  assert.match(composerSource, /<AskToolCard key=\{pendingAsk\.requestId\}/);
   assert.match(askCardSource, /Decline all|askTool\.decline/);
   assert.match(askCardSource, /draft\.skipped/);
   assert.doesNotMatch(askCardSource, /permissionSecondsLeft|setInterval/);
