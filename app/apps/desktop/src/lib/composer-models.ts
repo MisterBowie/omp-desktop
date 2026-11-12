@@ -1,5 +1,6 @@
 import {
   bindingSupportsImages,
+  effectiveContextWindow,
   isImageGenerationModel,
   type ImageGenerationBinding,
   modelIdsMatch,
@@ -61,12 +62,23 @@ export function composerModelsForProvider(
     const metadata = (discovered ?? []).find((model) =>
       modelIdsMatch(model.modelId, modelId),
     );
+    // The label shows the limit the binding resolves to: an explicit user limit
+    // overrides discovery, a catalog-owned one follows it, and a saved limit
+    // stays visible without discovery (the value OMP is projected with).
+    const binding = composerModelBinding(provider, modelId);
+    const contextWindow = effectiveContextWindow(
+      metadata?.contextWindow,
+      binding?.contextWindow,
+      binding?.contextWindowSource,
+    );
+    const contextLimit = contextWindow === undefined ? {} : { contextWindow };
     const row: ModelInfo = metadata
-      ? { ...metadata, modelId, providerId: provider.id }
+      ? { ...metadata, ...contextLimit, modelId, providerId: provider.id }
       : {
           modelId,
           displayName: modelId,
           providerId: provider.id,
+          ...contextLimit,
           capabilities: ["text"],
           source: "user" as const,
         };

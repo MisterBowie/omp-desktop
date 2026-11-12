@@ -253,3 +253,30 @@ test("composer model search matches id, name, family and provider", () => {
   }
   assert.equal(composerModelMatchesQuery(model, "Anthropic", "gemini"), false);
 });
+
+test("Composer rows show the context limit the binding resolves to (upstream #1484)", () => {
+  const provider = {
+    id: "mimo",
+    models: [
+      { ...binding("user-limited"), contextWindow: 500_000, contextWindowSource: "user" },
+      { ...binding("catalog-owned"), contextWindow: 200_000, contextWindowSource: "catalog" },
+      { ...binding("offline"), contextWindow: 64_000, contextWindowSource: "user" },
+    ],
+  };
+  const discovered = [
+    { ...model("user-limited"), contextWindow: 1_000_000 },
+    { ...model("catalog-owned"), contextWindow: 1_000_000 },
+  ];
+  const byId = Object.fromEntries(
+    composerModelsForProvider(provider, discovered).map((row) => [row.modelId, row.contextWindow]),
+  );
+  // An explicit user limit overrides discovery; a catalog-owned one follows it.
+  assert.equal(byId["user-limited"], 500_000);
+  assert.equal(byId["catalog-owned"], 1_000_000);
+  // Without discovery a configured model keeps its saved limit.
+  assert.equal(byId.offline, 64_000);
+  assert.equal(
+    composerModelsForProvider(provider, undefined).find((row) => row.modelId === "user-limited").contextWindow,
+    500_000,
+  );
+});
