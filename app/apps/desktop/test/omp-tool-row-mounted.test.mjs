@@ -261,7 +261,7 @@ test("mounted ToolRow: disclosure, real host resolution, and missing/error feedb
   }
 });
 
-test("mounted ToolRow: auto-open never resolves a file and a restored row has no toolArgs", async () => {
+test("mounted ToolRow: a row starts collapsed, opening it resolves no file, and a restored row has no toolArgs", async () => {
   const harness = await createToolRowHarness();
   const {
     server,
@@ -271,6 +271,8 @@ test("mounted ToolRow: auto-open never resolves a file and a restored row has no
     root,
     container,
     flattenText,
+    nodes,
+    click,
     resolved,
     opened,
   } = harness;
@@ -286,16 +288,23 @@ test("mounted ToolRow: auto-open never resolves a file and a restored row has no
         createElement(
           I18nextProvider,
           { i18n },
-          createElement(ToolRow, { key: "edit-row", message: row, autoOpen: true }),
+          createElement(ToolRow, { key: "edit-row", message: row }),
         ),
       ),
     );
+    // Rows start collapsed; the user opens this one.
+    assert.equal(flattenText(container).includes("AFTER"), false, "the row starts collapsed");
+    const header = nodes(container).find(
+      (node) => node.nodeName === "BUTTON" && node.getAttribute("aria-expanded") === "false",
+    );
+    assert.ok(header, "the collapsed row has a disclosure");
+    await click(header);
     assert.ok(
       flattenText(container).includes("AFTER"),
-      "auto-open expands the body but the diff still renders",
+      "opening the row renders the diff",
     );
-    assert.equal(resolved.length, 0, "auto-open does not resolve any file");
-    assert.equal(opened.length, 0, "auto-open does not open any file");
+    assert.equal(resolved.length, 0, "opening the row does not resolve any file");
+    assert.equal(opened.length, 0, "opening the row does not open any file");
   } finally {
     await act(async () => root.unmount());
     restoreGlobals(previous);
