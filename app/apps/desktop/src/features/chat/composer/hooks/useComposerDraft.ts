@@ -55,7 +55,7 @@ export type ComposerDraftController = {
   cursor: number;
   setCursor: Dispatch<SetStateAction<number>>;
   composing: boolean;
-  setComposing: Dispatch<SetStateAction<boolean>>;
+  setComposing: (next: boolean) => void;
   inputFocused: boolean;
   setInputFocused: Dispatch<SetStateAction<boolean>>;
   placeholderIndex: number;
@@ -67,7 +67,7 @@ export type ComposerDraftController = {
   referenceByTokenRef: { current: Map<string, ComposerFileReference> };
   removeChipByTokenRef: { current: (token: string) => void };
   updateCursor: (next: number) => void;
-  handleInput: (source: string, caret: number) => string;
+  handleInput: (source: string, caret: number, composing?: boolean) => string;
   readLiveDraft: () => string;
   persistDraft: (key?: string) => void;
   paintCurrentDraft: (element: HTMLElement, nextValue: string) => void;
@@ -132,7 +132,7 @@ export function useComposerDraft({
   // cursor so autocomplete trigger detection stays quiet.
   const updateCursor = (next: number) =>
     setCursor((current) => (current === next ? current : next));
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposingState] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -152,6 +152,16 @@ export function useComposerDraft({
 
   const valueRef = useRef(value);
   valueRef.current = value;
+  // Whether the current IME composition began on an empty draft: pre-edit
+  // updates already change the value, so the leading-mark rewrite is decided
+  // against the draft the composition started from.
+  const compositionRef = useRef<{ draftKey: string; empty: boolean } | null>(null);
+  const setComposing = (next: boolean) => {
+    if (next) {
+      compositionRef.current = { draftKey: draftKeyRef.current, empty: valueRef.current === "" };
+    }
+    setComposingState(next);
+  };
   const fileReferencesRef = useRef(fileReferences);
   fileReferencesRef.current = fileReferences;
   const activeFileReferences = fileReferences.filter(
@@ -290,11 +300,19 @@ export function useComposerDraft({
   removeChipByTokenRef.current = removeChipByToken;
 
   /** Commit a native contenteditable input while preserving IME correction. */
-  const handleInput = (source: string, caret: number): string => {
+  const handleInput = (source: string, caret: number, composingInput = false): string => {
+    if (composingInput && compositionRef.current?.draftKey !== draftKeyRef.current) {
+      compositionRef.current = { draftKey: draftKeyRef.current, empty: valueRef.current === "" };
+    }
+    const startedEmpty =
+      compositionRef.current?.draftKey === draftKeyRef.current && compositionRef.current.empty;
+    // Rewriting pre-edit text repaints nodes the IME still owns, and its
+    // commit then appends a second mark ("/、"); rewrite the settled draft.
     const nextValue =
-      valueRef.current === ""
+      !composingInput && (valueRef.current === "" || startedEmpty)
         ? rewriteIdeographicCommaTrigger(source)
         : source;
+    if (!composingInput) compositionRef.current = null;
     invalidatePromptEnhancement();
     if (nextValue === source) {
       editorValueRef.current = nextValue;
@@ -316,6 +334,7 @@ export function useComposerDraft({
     if (!element) return;
     const nextValue = readEditorValue(element);
     const { start } = editorSelectionRange(element);
+    compositionRef.current = null;
     invalidatePromptEnhancement();
     editorValueRef.current = nextValue;
     valueRef.current = nextValue;
@@ -346,6 +365,7 @@ export function useComposerDraft({
   useEffect(() => {
     const previousKey = draftKeyRef.current;
     if (previousKey !== draftKey) {
+      compositionRef.current = null;
       invalidatePromptEnhancement();
       persistDraft(previousKey);
       if (previousKey === HOME_DRAFT_KEY) flushScheduledHomeDraftAdopt(draftKey);
@@ -421,6 +441,7 @@ export function useComposerDraft({
     // A remount restores this workspace's draft; only a real workspace change
     // invalidates its relative file references.
     if (previousWorkspacePathRef.current === workspacePath) return;
+    compositionRef.current = null;
     previousWorkspacePathRef.current = workspacePath;
     const current = fileReferencesRef.current;
     const kept = current.filter((fileReference) =>
@@ -459,6 +480,7 @@ export function useComposerDraft({
 
   useEffect(() => {
     if (!composerPrefill || composerPrefill.sessionId !== activeSessionId) return;
+    compositionRef.current = null;
     setValue(composerPrefill.text);
     setFileReferences((current) => [
       ...current.filter(
@@ -479,6 +501,7 @@ export function useComposerDraft({
 
   useEffect(() => {
     if (!prefill?.text) return;
+    compositionRef.current = null;
     setValue(prefill.text);
     setFileReferences([]);
     requestAnimationFrame(() => {
@@ -494,6 +517,7 @@ export function useComposerDraft({
     nextReferences: ComposerFileReference[],
     caret: number,
   ) => {
+    compositionRef.current = null;
     const detached = detachImageTokens(nextText, nextReferences, caret);
     nextText = detached.text;
     nextReferences = detached.references;

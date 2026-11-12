@@ -1311,6 +1311,11 @@ Project drag/drop follows these patterns:
   nor closes the menu; state re-evaluates on `compositionend`.
 - Enter that confirms an IME candidate never sends and never accepts a menu
   item; ↑/↓ during candidate navigation belong to the IME.
+- Composing input updates the draft without rewriting the leading `、` (the
+  D405 slash alias) or repainting its native text nodes. On `compositionend`,
+  read the final editor text and apply the slash alias once if composition
+  began in an empty draft. This prevents the IME's commit from appending `、`
+  after an already painted `/`.
 
 ### 8a.5 Close and focus rules
 

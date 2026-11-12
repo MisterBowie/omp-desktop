@@ -30,7 +30,7 @@ export type ComposerInputProps = {
   onAcceptCompletion: (index: number) => void;
   onSubmit: (steering?: boolean) => void;
   onInsertNewline: () => void;
-  onInput: (source: string, caret: number) => void;
+  onInput: (source: string, caret: number, composing: boolean) => void;
   onCompositionStart: () => void;
   onCompositionEnd: (event: FormEvent<HTMLDivElement>) => void;
   onFocus: () => void;
@@ -98,10 +98,17 @@ export function ComposerInput({
             const element = event.currentTarget;
             const source = readEditorValue(element);
             const { start } = editorSelectionRange(element);
-            onInput(source, start);
+            onInput(source, start, (event.nativeEvent as InputEvent).isComposing);
           }}
           onCompositionStart={onCompositionStart}
-          onCompositionEnd={onCompositionEnd}
+          onCompositionEnd={(event) => {
+            // The committed text arrives as pre-edit input; settle it once.
+            const element = event.currentTarget;
+            const source = readEditorValue(element);
+            const { start } = editorSelectionRange(element);
+            onCompositionEnd(event);
+            onInput(source, start, false);
+          }}
           onFocus={onFocus}
           onBlur={onBlur}
           onKeyDown={(event: ReactKeyboardEvent<HTMLDivElement>) => {
