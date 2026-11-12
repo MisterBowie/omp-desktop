@@ -15,12 +15,19 @@ export function TodoDock({ sessionId }: { sessionId: string }) {
   const current = tasks.find((task) => task.status === "in_progress") ?? tasks.find((task) => task.status === "blocked");
   const total = tasks.filter((task) => task.status !== "abandoned").length;
   const completed = tasks.filter((task) => task.status === "completed").length;
+  // One light band marks the running step, in one place at a time: the header's
+  // current line while collapsed, the step's own row once the list is open.
+  const headerShimmers = !expanded && current?.status === "in_progress";
   return (
     <section className="todo-dock" aria-label={t("chat.todo.title")} data-session-todos={sessionId}>
       <button type="button" className="todo-dock-toggle" aria-expanded={expanded} aria-controls={contentId}
         onClick={() => setExpanded((value) => !value)}>
         <span>{t("chat.todo.progress", { completed, total })}</span>
-        {current ? <span className="todo-dock-current" title={current.content}>{current.content}</span> : null}
+        {current ? (
+          <span className={`todo-dock-current${headerShimmers ? " todo-dock-shimmer" : ""}`} title={current.content}>
+            {current.content}
+          </span>
+        ) : null}
         <IconChevronDown size={14} className={expanded ? "is-expanded" : ""} aria-hidden />
         <span className="sr-only">{t(expanded ? "chat.todo.collapse" : "chat.todo.expand")}</span>
       </button>
@@ -35,7 +42,12 @@ export function TodoDock({ sessionId }: { sessionId: string }) {
                     <span className="todo-dock-symbol" role="img" aria-label={t(`chat.todo.status.${task.status}`)}>
                       {task.status === "completed" ? <IconCheck size={13} aria-hidden /> : task.status === "in_progress" ? "◐" : task.status === "blocked" ? "!" : task.status === "abandoned" ? "−" : "○"}
                     </span>
-                    <span>{task.content}{task.blocker ? <small className="todo-dock-blocker">{task.blocker}</small> : null}</span>
+                    <span>
+                      <span className={`todo-dock-row-content${task.status === "in_progress" ? " todo-dock-shimmer" : ""}`}>
+                        {task.content}
+                      </span>
+                      {task.blocker ? <small className="todo-dock-blocker">{task.blocker}</small> : null}
+                    </span>
                   </li>
                 ))}
               </ul>

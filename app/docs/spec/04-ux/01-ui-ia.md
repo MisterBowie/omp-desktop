@@ -196,8 +196,11 @@ do not change project ownership or conversation selection.
 
 The composer status stack also contains the session's native Todo dock. It is
 collapsed initially, shows progress/current work, and expands to a bounded
-scrollport containing every phase, task status and blocker. Switching sessions
-resets disclosure and shows only that session's list. It is a read-only native
+scrollport containing every phase, task status and blocker. The running step
+carries one light band painted into its own text, in one place at a time: the
+header's current line while collapsed, the step's row once expanded (flat
+primary ink under reduced motion); completed steps are struck through. Switching
+sessions resets disclosure and shows only that session's list. It is a read-only native
 projection; it does not introduce an editable host-owned task list.
 
 - **Sections**: the compact `Sessions` heading precedes `Projects` and owns

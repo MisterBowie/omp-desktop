@@ -25,3 +25,46 @@
 .todo-dock-symbol { width: 14px; flex-shrink: 0; }
 .todo-dock-blocker { display: block; color: var(--ds-text-tertiary); }
 .todo-abandoned { opacity: .6; text-decoration: line-through; }
+.todo-completed .todo-dock-row-content { color: var(--ds-text-tertiary); text-decoration: line-through; }
+
+/* The one moving part: a light band travelling across the text of the step
+   that is running, painted into the text itself (`background-clip: text`), so
+   nothing changes shape and no row gains a fill. A 200% image sliding from
+   100% to 0% keeps the visible window inside the image at every frame, and
+   equal outer stops make the restart invisible. Both stops are `--ds-*` text
+   tokens, so each theme keeps its own contrast. */
+.todo-dock-shimmer {
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--ds-text-secondary) 0%,
+    var(--ds-text-secondary) 38%,
+    var(--ds-text-primary) 50%,
+    var(--ds-text-secondary) 62%,
+    var(--ds-text-secondary) 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: todo-dock-shimmer-sweep 2.6s linear infinite;
+}
+
+@keyframes todo-dock-shimmer-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* A frozen sweep would strand the text on one gradient stop, so the band is
+     dropped and the step keeps flat primary ink. */
+  .todo-dock-shimmer {
+    animation: none;
+    background-image: none;
+    color: var(--ds-text-primary);
+  }
+}
