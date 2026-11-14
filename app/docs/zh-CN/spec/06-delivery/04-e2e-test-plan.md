@@ -8909,3 +8909,12 @@ worker；旧 Pi 会话不能执行、认领 Plan 或修改队列。列表/搜索
 - **关联规格**：`04-ux/06-settings-ia.md`、`04-ux/09-interaction-patterns.md`、ADR 0294、D605（移植自上游 PI-Desktop f01b493a，issue #1653）。
 - **验收**：渲染端只在宿主激活项目成功后，才恢复该规范化路径的本地归档元数据。
 - **状态**：`apps/desktop/test/app-store-sidebar.test.mjs` 提供源码契约覆盖；完整界面场景只在明确要求且环境具备时运行。
+
+### E2E-PROJECT-create-from-closed-folder-reopens-group
+
+- **前置条件**：本地文件夹已有持久项目组，且已从侧栏关闭；目录仍然存在。
+- **步骤**：打开“创建项目”，只选择该文件夹并点击“创建”。
+- **预期**：已有项目组在其主目录重新打开并出现在侧栏（已归档的项目组同时恢复），对话框关闭。原有名称、目录、聊天、指令和记忆保持不变；不会创建重复的项目组。
+- **关联规格**：`04-ux/08-component-spec.md`、ADR 0249；移植自上游 PI-Desktop 011fff90（#1303）。
+- **验收**：实际的创建操作先向宿主解析已有项目组，再决定是否创建，并激活已有的主路径。
+- **状态**：`apps/desktop/test/project-create-dialog.test.mjs` 提供源码契约覆盖；完整界面场景只在明确要求时运行。

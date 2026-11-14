@@ -15020,3 +15020,19 @@ concurrent project binding, and worktree workflows against the pinned runtime.
 - **Status**: Source-contract coverage in
   `apps/desktop/test/app-store-sidebar.test.mjs`; the full UI scenario is run
   only when explicitly requested in a capable environment.
+
+### E2E-PROJECT-create-from-closed-folder-reopens-group
+
+- **Preconditions**: A durable project group exists for a local folder and is
+  closed from the sidebar; its directory remains available.
+- **Steps**: Open Create project, select only that folder, and click Create.
+- **Expected**: The existing group reopens at its primary root, appears in the
+  sidebar (an archived group is also restored), and the dialog closes. Its
+  existing name, roots, chats, instructions, and memory remain intact; no
+  duplicate project group is created.
+- **Specs linked**: `04-ux/08-component-spec.md`, ADR 0249; ported from upstream
+  PI-Desktop 011fff90 (#1303).
+- **Acceptance**: The production creation action resolves the host group before
+  attempting creation and activates the existing primary path.
+- **Status**: Source-contract covered (`apps/desktop/test/project-create-dialog.test.mjs`);
+  the full UI scenario is run only when explicitly requested.
