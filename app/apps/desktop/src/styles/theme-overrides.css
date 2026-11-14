@@ -215,12 +215,17 @@
   white-space: nowrap;
 }
 
-/* Keep the Agent/Plan/Goal control stable while its localized label changes. */
+/* Keep the Agent/Plan/Goal control stable while its localized label changes.
+   The reservation scales with the label's font: the label multiplies
+   --font-scale (--text-sm), so a fixed width clipped the mode name to one
+   character and an ellipsis at larger appearance font sizes (upstream
+   PI-Desktop #1866). The icon keeps its pixel size, so the slack lands on the
+   label, which is where clipping happened. */
 .composer-mode-chip {
-  width: 88px;
-  min-width: 88px;
-  max-width: 88px;
-  flex: 0 0 88px;
+  width: calc(88px * var(--font-scale, 1));
+  min-width: calc(88px * var(--font-scale, 1));
+  max-width: calc(88px * var(--font-scale, 1));
+  flex: 0 0 calc(88px * var(--font-scale, 1));
   justify-content: flex-start;
 }
 
