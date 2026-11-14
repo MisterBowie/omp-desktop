@@ -78,6 +78,7 @@ import {
 } from "@pi-desktop/omp-runtime";
 import type { RegisteredPluginSkill, RegisteredPluginTool } from "../plugin-runtime";
 import type { UserMcpToolDescriptor } from "../user-mcp";
+import { formatSkillToolContent, type LoadedSkillDocument } from "../skill-document";
 
 /** The plugin registry slice this adapter reads. */
 type PluginToolSource = {
@@ -85,7 +86,7 @@ type PluginToolSource = {
   /** The plugin skill catalog (ids are `<pluginId>/<skillId>`). */
   getSkills(): RegisteredPluginSkill[];
   /** Live body read: throws NOT_FOUND/INVALID_ARGUMENT like the Pi runtime. */
-  loadSkillBody(id: string): { id: string; name: string; body: string };
+  loadSkillBody(id: string): LoadedSkillDocument;
 };
 
 /** The user MCP runtime slice this adapter reads. */
@@ -130,13 +131,13 @@ export type OmpHostToolAdapterDeps = {
    * Builtin skill body reader (`builtin-skills.ts`): null for any id the host
    * does not ship, which lets the lookup fall through to the user catalog.
    */
-  loadBuiltinSkillBody?: (id: string) => { id: string; name: string; body: string } | null;
+  loadBuiltinSkillBody?: (id: string) => LoadedSkillDocument | null;
   /**
    * User skill body reader (PI `loadUserSkillBody`): null when the id is not
    * a user skill; throws when the skill is not active in the bound project —
    * the scope re-check at execution, not at catalog time.
    */
-  loadUserSkillBody?: (id: string, projectPath: string | null) => Promise<{ id: string; name: string; body: string } | null>;
+  loadUserSkillBody?: (id: string, projectPath: string | null) => Promise<LoadedSkillDocument | null>;
   /** The user's active skill ids (PI `activeUserSkills`), for the error hint. */
   activeUserSkills?: (projectPath: string | undefined) => Promise<Array<{ id: string }>>;
   /**
@@ -541,8 +542,10 @@ export function createOmpHostToolAdapter(deps: OmpHostToolAdapterDeps): OmpHostT
           deps.loadBuiltinSkillBody?.(id) ??
           (await deps.loadUserSkillBody?.(id, binding.projectPath)) ??
           deps.plugins.loadSkillBody(id);
+        // The location lets the model resolve the skill's own scripts/ and
+        // references/ with OMP's read tool (ported from upstream #1062).
         return outcomeFor({
-          content: [{ type: "text", text: `# Skill: ${skill.name} (${skill.id})\n\n${skill.body}` }],
+          content: [{ type: "text", text: formatSkillToolContent(skill) }],
         });
       } catch (error) {
         const userIds =

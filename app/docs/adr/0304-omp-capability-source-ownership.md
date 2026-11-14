@@ -289,7 +289,10 @@ one path per capability, with the PI-Desktop semantics and fallbacks:
   Pi performs no scope predicate on the plugin body path and neither does
   this adapter; a plugin scope change lands on the next prompt's catalog
   rebuild. Bodies are read live, so an unload, delete or edit takes effect
-  without a restart; success renders `# Skill: <name> (<id>)\n\n<body>`,
+  without a restart; success renders `# Skill: <name> (<id>)`, then
+  `Location: <SKILL.md path>` and `References are relative to <its directory>.`
+  (amended 2026-11-14, ported from upstream PI-Desktop #1062, so the model can
+  read the skill's own `scripts/` and `references/`), a blank line and `<body>`;
   failure `Skill: <message>. Available skills: <ids>.` as an `isError`
   result. The name is neither a `plugin_*`/`mcp_*` name nor a native OMP
   tool, so the gate does not ask approval for the read-only load

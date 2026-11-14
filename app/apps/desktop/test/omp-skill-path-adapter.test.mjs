@@ -68,7 +68,7 @@ function harness(overrides = {}) {
       if (!skill) {
         throw Object.assign(new Error(`unknown skill: ${id}`), { code: "NOT_FOUND" });
       }
-      return { id: skill.id, name: skill.name, body: skill.body };
+      return { id: skill.id, name: skill.name, body: skill.body, location: `/skills/${skill.id}/SKILL.md` };
     },
   };
   const adapter = createOmpHostToolAdapter({
@@ -98,7 +98,7 @@ test("a missing id answers with the PI error and isError", async () => {
 
 test("builtin skills win over plugin skills with the same id", async () => {
   const { executor } = harness({
-    builtinBody: { id: "pi-desktop/imagegen", name: "Image generation", body: "BUILTIN-BODY" },
+    builtinBody: { id: "pi-desktop/imagegen", name: "Image generation", body: "BUILTIN-BODY", location: "/skills/pi-desktop/imagegen/SKILL.md" },
     pluginSkills: [
       { id: "pi-desktop/imagegen", pluginId: "pi-desktop", name: "Shadow", body: "PLUGIN-BODY" },
     ],
@@ -106,18 +106,18 @@ test("builtin skills win over plugin skills with the same id", async () => {
   const outcome = await executor.execute(skillCall({ id: "pi-desktop/imagegen" }), skillRun(), SIGNAL);
   assert.equal(outcome.isError, undefined);
   assert.deepEqual(outcome.content, [
-    { type: "text", text: "# Skill: Image generation (pi-desktop/imagegen)\n\nBUILTIN-BODY" },
+    { type: "text", text: "# Skill: Image generation (pi-desktop/imagegen)\nLocation: /skills/pi-desktop/imagegen/SKILL.md\nReferences are relative to /skills/pi-desktop/imagegen.\n\nBUILTIN-BODY" },
   ]);
 });
 
 test("user skills answer after builtins and re-check scope at execution", async () => {
   const { executor } = harness({
-    userBody: { id: "user-skill", name: "User skill", body: "USER-BODY" },
+    userBody: { id: "user-skill", name: "User skill", body: "USER-BODY", location: "/skills/user-skill/SKILL.md" },
   });
   const outcome = await executor.execute(skillCall({ id: "user-skill" }), skillRun(), SIGNAL);
   assert.equal(outcome.isError, undefined);
   assert.deepEqual(outcome.content, [
-    { type: "text", text: "# Skill: User skill (user-skill)\n\nUSER-BODY" },
+    { type: "text", text: "# Skill: User skill (user-skill)\nLocation: /skills/user-skill/SKILL.md\nReferences are relative to /skills/user-skill.\n\nUSER-BODY" },
   ]);
 
   // A user skill rescoped between catalog and execution fails closed with the
@@ -140,7 +140,7 @@ test("plugin skills answer last and re-check load state at execution", async () 
   const outcome = await executor.execute(skillCall({ id: "demo.hello/release-notes" }), skillRun(), SIGNAL);
   assert.equal(outcome.isError, undefined);
   assert.deepEqual(outcome.content, [
-    { type: "text", text: "# Skill: Release notes (demo.hello/release-notes)\n\nPLUGIN-BODY" },
+    { type: "text", text: "# Skill: Release notes (demo.hello/release-notes)\nLocation: /skills/demo.hello/release-notes/SKILL.md\nReferences are relative to /skills/demo.hello/release-notes.\n\nPLUGIN-BODY" },
   ]);
 });
 
@@ -196,7 +196,7 @@ test("plugin skill bodies load without a scope re-check, exactly like Pi", async
   const outcome = await executor.execute(skillCall({ id: "scoped.away/notes" }), skillRun(), SIGNAL);
   assert.equal(outcome.isError, undefined);
   assert.deepEqual(outcome.content, [
-    { type: "text", text: "# Skill: Scoped away (scoped.away/notes)\n\nSCOPED-BODY" },
+    { type: "text", text: "# Skill: Scoped away (scoped.away/notes)\nLocation: /skills/scoped.away/notes/SKILL.md\nReferences are relative to /skills/scoped.away/notes.\n\nSCOPED-BODY" },
   ]);
 });
 
@@ -207,7 +207,7 @@ test("body edits are read live: the next call sees the new document", async () =
   });
   // The plugin runtime reads the document file per call; emulate by serving
   // the live value.
-  plugins.loadSkillBody = (id) => ({ id, name: "Release notes", body: state.body });
+  plugins.loadSkillBody = (id) => ({ id, name: "Release notes", body: state.body, location: "/skills/release-notes/SKILL.md" });
   const first = await executor.execute(skillCall({ id: "demo.hello/release-notes" }), skillRun(), SIGNAL);
   assert.match(first.content[0].text, /FIRST-BODY/);
   state.body = "SECOND-BODY";
