@@ -348,7 +348,8 @@
   background: var(--ds-warning);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-warning) 15%, transparent);
   content: "";
-  animation: sidebar-status-breathe 1.6s ease-in-out infinite;
+  /* Two cycles of feedback, then steady: an idle window submits no frames. */
+  animation: sidebar-status-breathe 1.6s ease-in-out 2;
 }
 
 .thread-item-status.permission::before {

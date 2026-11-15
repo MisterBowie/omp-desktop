@@ -256,7 +256,7 @@ token rather than introducing a decorative palette:
 | State | Semantic color | Shape / motion | Meaning |
 |---|---|---|---|
 | Selected | neutral accent | static outlined ring | current conversation |
-| In progress | warning orange | filled dot with a restrained breathing pulse | agent is producing or executing |
+| In progress | warning orange | filled dot; two breathing cycles, then steady | agent is producing or executing |
 | Completed | success green | check mark | latest unread task turn completed |
 | Failed | error red | circled alert mark | latest unread task turn failed |
 
@@ -267,7 +267,10 @@ outcome: the terminal mark clears immediately and the matching durable task
 notification is marked read so the mark cannot return after a notification
 refresh or app restart. Outcomes already marked read never produce a terminal
 mark. Reduced-motion mode disables the breathing animation while retaining its
-orange fill and localized accessible name.
+orange fill and localized accessible name. Running dots in task rows animate
+for two 1.6-second cycles when mounted or entering the running state, then
+remain steady until the status changes. They must not continuously submit
+frames while the rest of the window is idle.
 
 ### 4.6 Tailwind CSS variable stub
 

@@ -112,3 +112,12 @@ test("renders semantic, shape-distinct sidebar status indicators", () => {
     /PI_DESKTOP_CAPTURE_STATUS_ONLY[\s\S]*prefers-reduced-motion[\s\S]*SIDEBAR_STATUS_PROBE[\s\S]*pi-sidebar-status-/,
   );
 });
+
+test("the running dot breathes twice and then settles instead of looping", () => {
+  const styles = loadStylesSync();
+  const running = styles.match(/\.thread-item-status\.running::before \{[^}]*\}/)?.[0] ?? "";
+  assert.ok(running, "running dot rule not found");
+  // A bounded animation keeps an idle window from submitting frames (#1064).
+  assert.match(running, /animation: sidebar-status-breathe 1\.6s ease-in-out 2;/);
+  assert.doesNotMatch(running, /infinite/);
+});
