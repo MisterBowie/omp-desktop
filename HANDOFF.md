@@ -5,7 +5,7 @@
 任务状态见[任务看板](docs/04-task-board.md)，范围与决定见[范围与决策](docs/00-scope-and-decisions.md)，
 证据见 `docs/validation/`。
 
-## 当前状态（2026-11-11）
+## 当前状态（2026-11-16）
 
 | 项 | 值 |
 | --- | --- |
@@ -28,11 +28,17 @@ R17–R22 与 0.1.7 版本面（`codex/release-017`）已随 0.1.7 发布并入 
 - 截图时发现、待处理：项目位于符号链接目录（如 `/tmp`）时“本轮改动”显示绝对路径、“审阅”行末尾多一个斜杠。
 - R21 发现的遗留问题：`test:e2e:layout` 种子依赖已禁用的 `session.import`，整套布局 E2E 在 `main` 上无法运行，需另立任务。
 - R16 `codex/omp-turn-feedback`：三项回合反馈修复，2026-11-10 变基复验通过后与 R24 一起并入本地 `main`（`d8bef50b`，未推送）（[证据](docs/validation/OMP-turn-feedback-20261026.md)）。
+- R27 `codex/upstream-p1-port`（`.worktrees/upstream-p1-port`）：用户 2026-11-14 要求对比 PI-Desktop 上游并直接完成推荐项。已移植 22 个提交并验证（[证据](docs/validation/Upstream-PI-Desktop-port-20261116.md)），用户 2026-11-16 决定并入，已快进并入本地 `main`（未推送）。未移植 7 项：最近使用的模型、更新提示可关闭、无密钥自定义端点需要用户决定；公式按 TeX 复制、`path:line` 跳行需单独任务；两项芯片换行在本仓库不适用。
 
 发版方式：正式版按 `v<版本>` 发布并推送更新源；同版本修订按 `0.1.4+<名称>.<完整源码 SHA>` 发布，原稳定标签与
 资产保持不变，已安装用户需手动覆盖。固定 `release-check-*` 远端候选整轮通过、用户本地测试确认后才由
 `publish-*` 控制标签晋升原始制品。
 2026-10-22 修复分支的原始过程记录见 [docs/history/fix-branch-notes-20261022.md](docs/history/fix-branch-notes-20261022.md)。
+
+## 2026-11-14 用户决定
+
+1. 继续对比 PI-Desktop 上游，推荐项直接完成（R27）。
+2. 2026-11-16：与 `main` 基线对照确认全量中的 45 项失败都来自缺依赖的 OMP 子模块后，提交文档并把 R27 并入 `main`。
 
 ## 2026-11-11 用户决定
 
@@ -74,9 +80,10 @@ R15 并入 `main` 后以 **0.1.6 正式版**发布：版本面、Cargo 与 `APP_
 
 ## 下一步
 
-1. 下一阶段做 R12（删除 Pi 遗留代码）；从 `main` 新建分支和工作树。
-2. R13（OMP 上游升级与 fork 精简）单独立项。
-3. 已合并的 `.worktrees/omp-turn-feedback`（R16）、`.worktrees/omp-stream-start-text`（R24）、`.worktrees/release-018` 暂保留（用户 2026-11-12 决定先不处理）。
+1. R27 已并入本地 `main`（未推送）；是否推送、是否进下一个版本待用户决定。建议先用本地包看一眼停靠插件页字号、消息时间和侧栏圆点。
+2. 下一阶段做 R12（删除 Pi 遗留代码）；从 `main` 新建分支和工作树。
+3. R13（OMP 上游升级与 fork 精简）单独立项。
+4. 已合并的 `.worktrees/omp-turn-feedback`（R16）、`.worktrees/omp-stream-start-text`（R24）、`.worktrees/release-018` 暂保留（用户 2026-11-12 决定先不处理）。
 
 ## 工作约定
 
