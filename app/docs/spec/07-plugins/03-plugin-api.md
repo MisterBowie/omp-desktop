@@ -1013,6 +1013,11 @@ works in either placement. The only differences are chrome and the view
 `location` below: a docked view has no window-control capsule and no drag band,
 and its `--pi-plugin-titlebar-height` is `0px` rather than `46px`.
 
+The renderer measures a docked view's slot in its own CSS pixels, while the
+native view is placed in DIPs. The host converts the rect at the main window's
+zoom and re-places the view when that zoom changes, so the view stays aligned
+with its slot at any window zoom instead of shifting and clipping.
+
 Detached panel pages using the current chrome contract declare
 `<meta name="pi-plugin-chrome" content="v2">` and use the published variable
 for normal-flow top spacing. The host preserves that page-owned spacing. A
