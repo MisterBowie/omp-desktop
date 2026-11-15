@@ -4039,6 +4039,25 @@ identify the platform validation still needed.
 - **Milestone**: M5
 - **Status**: Unit-covered (`transcript-style.test.mjs`); full visual scenario Draft
 
+#### E2E-CHAT-message-timestamp-in-toolbar: Message toolbars lead with the send time
+
+- **Preconditions**: A session holds a user prompt and a completed assistant
+  answer from today, and a second session holds messages from an earlier day.
+- **Steps**: 1) Hover the user plate, then the assistant turn, and read the
+  start of each action row. 2) Hover the timestamp. 3) Open the older session
+  and hover its messages. 4) Switch the UI language to Simplified Chinese and
+  repeat. 5) Select the reply text together with its toolbar and copy it.
+- **Expected**: Each action row starts with the message's creation time:
+  `HH:mm:ss` today and the full date and time for older messages, on a 24-hour
+  clock in the UI locale. The tooltip shows the exact ISO instant. The time is
+  muted, is not part of a text selection, and never appears in copied text.
+- **Specs linked**: `04-ux/08-component-spec.md` (hover actions)
+- **Acceptance**: C (chat), Quality
+- **Milestone**: Maintenance
+- **Status**: Rendering and placement covered by
+  `apps/desktop/test/message-timestamp.test.mjs`; rendered journey Draft.
+  Ported from upstream PI-Desktop bebfb188.
+
 #### E2E-CHAT-transcript-context-menu: Right-click a message or the transcript
 
 - **Preconditions**: A session contains a completed user prompt and a

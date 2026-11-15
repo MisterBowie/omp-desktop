@@ -1713,7 +1713,11 @@ Single message render — either user (plaintext) or assistant (markdown streami
   is never concatenated into answer markdown.
 - Hover actions: quiet icon-only action chips under the bubble — Copy on idle
   assistant turns; Fork and Regenerate on completed assistant turns; Edit and
-  Delete on user turns. A streaming assistant turn omits its Copy action until
+  Delete on user turns. The row leads with the message's creation time —
+  `HH:mm:ss` for today's messages, the full date and time for older ones,
+  formatted in the UI locale on a 24-hour clock — as muted, unselectable
+  metadata whose tooltip is the exact ISO instant; a message without a
+  readable time shows none. A streaming assistant turn omits its Copy action until
   the response settles. Assistant rows expose neither Delete nor Edit. Chips
   render the glyph
   alone: the label is carried by `aria-label` plus a themed hover/focus
