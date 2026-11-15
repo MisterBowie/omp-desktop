@@ -19,6 +19,8 @@ export type SettingsIpcDependencies = {
     theme?: unknown;
     keybindings?: unknown;
     developerMode?: unknown;
+    fontScale?: unknown;
+    fontSize?: unknown;
   } | null) => void;
   applyDeveloperMode: (settings?: { developerMode?: unknown } | null) => void;
   resolveEffectiveCommandShell: () => Promise<unknown>;
@@ -81,6 +83,10 @@ export function registerSettingsIpc({
         theme?: unknown;
         keybindings?: unknown;
         developerMode?: unknown;
+        // A docked plugin view follows the saved type scale (D343), so the
+        // Appearance write has to carry it to the host's view zoom.
+        fontScale?: unknown;
+        fontSize?: unknown;
       } | null,
     );
     applyDeveloperMode(validatedSettings as { developerMode?: unknown } | null);
