@@ -27,6 +27,7 @@ test("project rows expose an edit action in both project surfaces", () => {
 });
 
 test("project edit dialog updates names and adjusts folder roots", () => {
+  assert.match(dialogSource, /useBlockingOverlay\(\)/);
   assert.match(dialogSource, /export function ProjectEditDialog/);
   assert.match(dialogSource, /listProjectGroups\(\)/);
   assert.match(dialogSource, /api\.updateProjectGroup\(group\.id, trimmedName, folders\)/);

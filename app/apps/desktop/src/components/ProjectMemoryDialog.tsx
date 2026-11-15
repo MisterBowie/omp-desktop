@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useBlockingOverlay } from "../lib/blocking-overlay";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { ProjectMemory, ProjectMemoryEntry } from "@pi-desktop/shared";
@@ -45,6 +46,7 @@ export function ProjectMemoryDialog({
   onSaved: () => void;
   onError: (error: unknown) => void;
 }) {
+  useBlockingOverlay();
   const { t } = useTranslation();
   const [memory, setMemory] = useState<ProjectMemory | null>(null);
   const [entries, setEntries] = useState<ProjectMemoryEntry[]>([]);

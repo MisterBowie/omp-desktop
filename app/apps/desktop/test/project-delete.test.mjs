@@ -106,6 +106,7 @@ test("the delete dialog is a real confirmation backed by the store action", () =
 });
 
 test("the delete dialog names the sessions and keeps the folder on disk", () => {
+  assert.match(dialogSource, /useBlockingOverlay\(\)/);
   assert.match(dialogSource, /t\("project\.deleteSessions", \{ count: project\.sessionCount \}\)/);
   assert.match(dialogSource, /t\("project\.deleteDescription", \{ name: project\.name \}\)/);
   assert.match(dialogSource, /t\("project\.deleteFolderKept"\)/);

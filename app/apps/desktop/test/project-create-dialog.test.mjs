@@ -17,6 +17,9 @@ const [dialog, editDialog, store, api, protocol, main, styles] = await Promise.a
 ]);
 
 test("create project dialog supports named multi-folder setup", () => {
+  // Docked plugin views composite above the renderer; an open dialog hides them.
+  assert.match(dialog, /useBlockingOverlay\(\)/);
+  assert.match(dialog, /return open \? <ProjectCreateDialogContent \/> : null;/);
   assert.match(dialog, /role="dialog"/);
   assert.doesNotMatch(dialog, /project\.createNamePlaceholder/);
   assert.match(dialog, /api\.pickProjectFolders\(\)/);

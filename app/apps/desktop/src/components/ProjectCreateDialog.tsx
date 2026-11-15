@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useBlockingOverlay } from "../lib/blocking-overlay";
 import { MAX_PROJECT_NAME_CHARS } from "../lib/sidebar-preferences";
 import { api } from "../lib/api";
 import { parseGitCloneUrl } from "../lib/git-clone-url";
@@ -39,8 +40,17 @@ function samePath(left: string, right: string) {
 }
 
 export function ProjectCreateDialog() {
-  const { t } = useTranslation();
   const open = useAppStore((state) => state.createProjectDialogOpen);
+  return open ? <ProjectCreateDialogContent /> : null;
+}
+
+/**
+ * Mounted only while the dialog is open: docked plugin views composite above
+ * the renderer, so the dialog claims the blocking overlay for its lifetime.
+ */
+function ProjectCreateDialogContent() {
+  useBlockingOverlay();
+  const { t } = useTranslation();
   const close = useAppStore((state) => state.closeProjectDialog);
   const createProject = useAppStore((state) => state.createProjectFromFolders);
   const createProjectFromGit = useAppStore(
@@ -69,7 +79,6 @@ export function ProjectCreateDialog() {
   const projectName = resolveProjectName(name, defaultName);
 
   useEffect(() => {
-    if (!open) return;
     setSource("local");
     setName("");
     setFolders([]);
@@ -113,7 +122,7 @@ export function ProjectCreateDialog() {
       document.body.style.overflow = previousOverflow;
       if (previouslyFocused?.isConnected) previouslyFocused.focus();
     };
-  }, [close, open]);
+  }, [close]);
 
   // The first folder or the repository name fills the field until the user
   // types their own name; an emptied field still falls back to it on submit.
@@ -121,8 +130,6 @@ export function ProjectCreateDialog() {
     if (nameTouchedRef.current) return;
     setName(defaultName);
   }, [defaultName]);
-
-  if (!open) return null;
 
   const addFolders = async () => {
     if (busyRef.current || folderPickerInFlightRef.current) return;

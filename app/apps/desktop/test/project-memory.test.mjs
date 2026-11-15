@@ -19,6 +19,7 @@ const [dialog, page, api, protocol, main, runtime, sidecar, db, groups, rpc] = a
 ]);
 
 test("project memory has a host-backed editor and project menu entry", () => {
+  assert.match(dialog, /useBlockingOverlay\(\)/);
   assert.match(dialog, /api\.getProjectMemory\(project\.path\)/);
   assert.match(dialog, /api\.getProjectGroupMemory\(project\.groupId\)/);
   assert.match(dialog, /project\.legacy/);
@@ -55,4 +56,9 @@ test("project memory crosses the IPC and runtime boundary", () => {
   assert.match(rpc, /resolve_tool_workspace_for_call/);
   assert.match(rpc, /"project\.memory\.get"/);
   assert.match(rpc, /"project\.memory\.set"/);
+});
+
+test("the project instructions dialog hides docked plugin views while open", async () => {
+  const instructions = await read("../src/components/ProjectInstructionsDialog.tsx");
+  assert.match(instructions, /useBlockingOverlay\(\)/);
 });

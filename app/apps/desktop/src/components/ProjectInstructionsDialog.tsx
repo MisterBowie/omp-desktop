@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useBlockingOverlay } from "../lib/blocking-overlay";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { AgentInstructionFile } from "@pi-desktop/shared";
@@ -17,6 +18,7 @@ export function ProjectInstructionsDialog({
   onSaved: () => void;
   onError: (error: unknown) => void;
 }) {
+  useBlockingOverlay();
   const { t } = useTranslation();
   const [file, setFile] = useState<AgentInstructionFile | null>(null);
   const [draft, setDraft] = useState("");
