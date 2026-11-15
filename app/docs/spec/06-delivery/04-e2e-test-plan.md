@@ -1760,7 +1760,11 @@ identify the platform validation still needed.
   follow-ups through their turn boundaries. Repeat with a provider error and an
   immediate abort. 9) With waiting rows, use move up and move down and confirm
   the persisted order follows. 10) Edit a waiting row while the composer holds
-  text, then with an empty composer.
+  text, then with an empty composer. 11) With an empty composer and two waiting
+  rows, press the steering shortcut (`⌥/Alt+Enter`): verify the first row is
+  promoted, press it again to promote the second, then repeat with only a
+  saving row present. 12) Repeat with a draft in the composer and confirm the
+  shortcut steers the draft and leaves both rows waiting.
 - **Expected**: The single submit slot contains exactly one button in every
   state: disabled Send while idle and empty, enabled Send while running with
   content (which queues the prompt), and Stop while running with an empty
@@ -1782,16 +1786,21 @@ identify the platform validation still needed.
   is pending; each subsequent turn starts once in FIFO order, without another
   click or session switch. Repeated terminal handling does not double-dispatch.
   Other sessions' queues remain unchanged, and quitting while finalization is
-  pending preserves queued work without starting another turn.
+  pending preserves queued work without starting another turn. With an empty
+  composer the steering shortcut promotes the first waiting row exactly as its
+  Send now action does, skipping rows that are saving or already promoted;
+  with a draft present it steers the draft and leaves the queue untouched.
 - **Specs linked**: `03-runtime/01-ipc-protocol.md` (§5.6),
   `04-ux/08-component-spec.md` (§11),
-  `04-ux/09-interaction-patterns.md` (§3.4), ADR 0118, ADR 0213, ADR 0265
+  `04-ux/09-interaction-patterns.md` (§3.4, §3.5), ADR 0118, ADR 0213, ADR 0265
 - **Acceptance**: C (chat, stream, and session isolation), Quality
 - **Milestone**: M6+
 - **Status**: Source-level regression and deterministic desktop finalization /
   Agent Host integration covered (`queued-turn-finalization.test.mjs`);
   promotion, reorder, and edit contracts covered at source level
-  (`composer-send-state.test.mjs`); full UI scenario Draft
+  (`composer-send-state.test.mjs`); the empty-composer send-now shortcut is
+  covered by `composer-queued-send-now-shortcut.test.mjs`; full UI scenario
+  Draft
 
 #### E2E-QUEUE-promote-orders-delivery-by-click: Two Send now clicks deliver in click order
 

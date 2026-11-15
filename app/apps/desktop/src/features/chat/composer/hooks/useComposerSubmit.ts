@@ -13,6 +13,10 @@ import { useAppStore } from "../../../../stores/app-store";
 import type { ComposerDraftSnapshot } from "../../../../lib/composer-smart-stop";
 import { api } from "../../../../lib/api";
 import { draftKeyForSession } from "../../../../lib/composer-draft-cache";
+import {
+  nextSendableQueuedPrompt,
+  type QueuedPrompt,
+} from "../../../../lib/queued-prompts";
 import { runExtensionCommand, runPaletteCommand } from "../../../../lib/commands";
 import { resolveComposerCommand } from "../../../../hooks/use-composer-autocomplete";
 import { readEditorValue, setEditorCaret, type ComposerFileReference } from "../editor";
@@ -32,6 +36,8 @@ type UseComposerSubmitOptions = {
   t: TFunction;
   sendPrompt: AppState["sendPrompt"];
   steerPrompt: AppState["steerPrompt"];
+  sendQueuedNow: AppState["sendQueuedNow"];
+  queuedPrompts: readonly QueuedPrompt[];
   showToast: AppState["showToast"];
   draft: Pick<
     ComposerDraftController,
@@ -74,6 +80,8 @@ export function useComposerSubmit({
   t,
   sendPrompt,
   steerPrompt,
+  sendQueuedNow,
+  queuedPrompts,
   showToast,
   draft,
 }: UseComposerSubmitOptions): ComposerSubmitController {
@@ -197,7 +205,14 @@ export function useComposerSubmit({
       activeFileReferences,
     );
     const serializedContent = serializeComposerFileReferences(text, activeFileReferences);
-    if (!serializedContent) return;
+    if (!serializedContent) {
+      // An empty steer has nothing to steer with; it sends the first waiting
+      // follow-up now, the same Host path as that row's Send now action.
+      const waiting =
+        steering && !sendBlocked ? nextSendableQueuedPrompt(queuedPrompts) : undefined;
+      if (waiting) await sendQueuedNow(waiting.id);
+      return;
+    }
     if (sendBlocked) {
       if (pasting) showToast(t("chat.pasteInProgress"), { variant: "info" });
       return;

@@ -2762,6 +2762,9 @@ reasoning-level control.
   current reply/tool batch completes normally, before every waiting row. The
   first promoted row starts the turn and the rest join it as adjacent user
   messages, so the block is answered once. When idle it starts immediately.
+  While a turn runs with the composer empty, the steering shortcut promotes the
+  first waiting row the same way, skipping rows that are still saving or
+  already promoted.
 - A promoted row is locked: move up/down, edit, and remove are disabled with
   their tooltip and `aria-disabled` state intact, and the Send now button reads
   as already decided (`chat.sendNowPending`). The row carries a distinct

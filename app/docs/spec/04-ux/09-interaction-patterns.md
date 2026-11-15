@@ -743,7 +743,9 @@ may be retained while exactly one workspace supplies the visible shell context.
   The current assistant response and completed tool batch finish normally;
   after `agent_end` and durable turn finalization, the promoted row is
   dispatched through the normal `agent/prompt` flow before the remaining rows.
-  An idle Send now dispatches immediately.
+  An idle Send now dispatches immediately. With the composer empty, the
+  steering shortcut in §3.5 promotes the first waiting row the same way, so
+  Send now never requires the pointer.
 - Without Send now, the next FIFO row starts automatically after the active
   turn completes, fails, or is aborted. A terminal event can arrive before
   persistence releases the session; finalization must wake the queue again
@@ -757,6 +759,13 @@ may be retained while exactly one workspace supplies the visible shell context.
 - `Alt+Enter` submits the visible draft to the current turn immediately. On
   macOS this is `Option+Enter`. It works with Enter-to-send on or off and takes
   precedence over an open autocomplete menu. An idle composer sends normally.
+- While a turn runs and the composer is empty, the same shortcut sends the
+  first waiting follow-up now, exactly as that row's Send now action does, so a
+  prompt queued during the turn is not stranded above the composer. Rows still
+  awaiting Host admission and already promoted rows are skipped. A visible
+  draft always takes precedence over the queue, and a blocked composer
+  (pending approval, paste in progress, or blocked native input) promotes
+  nothing.
 - `Shift+Enter` and `Alt+Shift+Enter` insert a newline. An Enter confirming an
   IME candidate (`isComposing` or key code 229) never sends or steers.
 - Steering appears as a user message in the current transcript, clears the
