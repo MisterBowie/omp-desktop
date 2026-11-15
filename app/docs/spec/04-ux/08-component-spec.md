@@ -992,6 +992,11 @@ singleton without duplicating it:
   the solid accent reserved for keyboard focus and an in-progress drag
 - Browser URL and empty-tool chrome share the light inset field treatment used
   by Settings controls (D148)
+- Browser address input accepts HTTP(S) URLs and scheme-less web hosts. A
+  `localhost` or dotted hostname followed by a numeric port (for example,
+  `localhost:3000/index.html` or `example.com:8080`) is treated as an HTTP
+  address rather than a custom URL scheme. Unsupported schemes remain blocked;
+  workspace file previews continue to use the in-root file path gate.
 - Every empty state in the panel — the no-resource body and each tab's own —
   uses the proportions the rest of the app already uses (`.ext-empty`,
   `.projects-empty`): a 38px round tiled icon, a title at

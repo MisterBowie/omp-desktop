@@ -729,6 +729,10 @@ expanded/collapsed 侧边栏仍为 20px/18px 且启动画面为 64 像素。
   `--motion-ease-out` 做悬停填充。调整大小把手与左侧边栏一致：32px 居中短线，悬停/聚焦才出现，键盘焦点和拖动中用实色强调
 - 浏览器URL和空工具镀铬共享所使用的光嵌入场处理
   通过设置控件 (D148)
+- 浏览器地址栏接受 HTTP(S) URL 和省略协议的网页主机。`localhost` 或点分主机名
+  后接数字端口时（如 `localhost:3000/index.html`、`example.com:8080`），
+  按 HTTP 地址处理，而不是误认为自定义 scheme。不支持的 scheme 仍会被拒绝；
+  工作区文件预览继续使用根目录范围校验。
 - 面板里的每一个空状态 —— 无资源主体，以及每个标签自己的空状态 ——
   都使用应用其余部分已经在用的比例（`.ext-empty`、`.projects-empty`）：
   38px 圆形平铺图标、`--text-base-plus` / `--font-weight-medium-plus`

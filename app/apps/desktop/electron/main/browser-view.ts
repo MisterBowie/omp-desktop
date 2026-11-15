@@ -25,7 +25,12 @@ const LIVE_RELOAD_DEBOUNCE_MS = 250;
 export function normalizeUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  // A dotted hostname or localhost followed by a numeric port is an HTTP
+  // address, not a custom scheme. Keep other schemes subject to the allowlist.
+  const hasHostPort =
+    /^(?:localhost|(?:[a-zA-Z0-9-]+\.)+[a-zA-Z0-9-]+):\d+(?:[/?#]|$)/i.test(trimmed);
+  const withScheme = hasScheme && !hasHostPort
     ? trimmed
     : `http://${trimmed}`;
   try {

@@ -34,7 +34,7 @@ registerHooks({ resolve(specifier, context, next) {
   return specifier === "electron" ? { url: electron, shortCircuit: true } : next(specifier, context);
 } });
 register(new URL("./helpers/ts-import-hooks.mjs", import.meta.url));
-const { BrowserPane, resolveLocalFile, selectBrowserFileRoot } = await import("../electron/main/browser-view.ts");
+const { BrowserPane, normalizeUrl, resolveLocalFile, selectBrowserFileRoot } = await import("../electron/main/browser-view.ts");
 const { WebContentsView } = await import("electron");
 const settled = () => new Promise(setImmediate);
 
@@ -46,6 +46,20 @@ function harness(t) {
   const wc = WebContentsView.instances.at(-1).webContents;
   return { pane, wc, request };
 }
+
+test("address-bar host and port inputs normalize to HTTP without accepting other schemes", () => {
+  // Ported from upstream PI-Desktop 8b284500: localhost:3000 is an HTTP
+  // address, not a custom scheme; other schemes stay behind the allowlist.
+  assert.equal(normalizeUrl("localhost:3000"), "http://localhost:3000/");
+  assert.equal(normalizeUrl("localhost:3000/index.html"), "http://localhost:3000/index.html");
+  assert.equal(normalizeUrl("example.com:8080"), "http://example.com:8080/");
+  assert.equal(normalizeUrl("127.0.0.1:3000"), "http://127.0.0.1:3000/");
+  assert.equal(normalizeUrl("example.com"), "http://example.com/");
+  assert.equal(normalizeUrl("http://localhost:3000/index.html"), "http://localhost:3000/index.html");
+  assert.equal(normalizeUrl("file:///tmp/demo.html"), null);
+  assert.equal(normalizeUrl("javascript:alert(1)"), null);
+  assert.equal(normalizeUrl("custom:8080"), null);
+});
 
 test("timing out a new preview does not return the previous document as ready", async (t) => {
   const { request } = harness(t);
