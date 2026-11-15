@@ -2665,6 +2665,27 @@ identify the platform validation still needed.
 - **Milestone**: M3
 - **Status**: Draft
 
+#### E2E-CONVERSATION-minimap-jump-leaves-follow: An outline jump is not undone by follow mode
+
+- **Preconditions**: One conversation long enough that the transcript
+  overflows its viewport, opened at the bottom so follow mode is pinned, with
+  the conversation outline (minimap) visible on the transcript's left edge.
+- **Steps**: Click the outline dash of an earlier turn without scrolling the
+  transcript first.
+- **Expected**: The transcript scrolls to that turn and stays there: the turn
+  lands just below the scroller's top edge and the jump-to-latest control
+  appears, because the jump leaves follow mode before it scrolls. A pinned
+  follow must never re-bottom the view one frame after the click. The
+  outline's earlier-history control keeps its existing reveal behavior.
+- **Specs linked**: `04-ux/08-component-spec.md`
+- **Acceptance**: C (chat stream), Quality (long-thread navigation)
+- **Milestone**: Maintenance
+- **Status**: Automated in `pnpm test:e2e:transcript-minimap-jump`, which
+  mounts the production `ChatTranscript` in a real Chromium page with a
+  synthetic session, clicks an outline dash while follow is pinned, and
+  asserts the scroller's distance from the bottom once the exchange has
+  settled. Ported from upstream PI-Desktop f4aef14d.
+
 #### E2E-042: Pre-v7 storage archives via breaking reset; transcripts live in session files
 
 - **Preconditions**: A fixture data directory contains a `pi.sqlite` whose
