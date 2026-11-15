@@ -3242,7 +3242,9 @@ PI-Desktop 图标；两个表面都不会暴露库存 Electron 名称或图标�
   确认所有行都恢复默认。9) 在 macOS 上检查每次保存/恢复后的本机菜单加速器。10)
   在 Windows 上禁用插件启动器，确认旧的全局绑定、聚焦窗口后备和 Alt+Space host
   后备都已关闭。11) 单独按下并释放 Ctrl/Command，确认 IME 候选，并长按
-  back/forward 组合以产生重复。
+  back/forward 组合以产生重复。最后，在主窗口保留一段未发送的输入框草稿，按下不带
+  其他修饰键的 `Ctrl + R`，确认渲染器没有重新加载、草稿保持不变；在 macOS 上确认
+  `Cmd + R` 与「显示 → 重新加载」菜单操作不受影响。
 - **预期**：操作分为导航、Agent 和窗口，并使用平台原生按键标签；录制有可见焦点
   且 `Escape` 取消；自定义 Search 组合立即生效、替换旧组合、跨重启保留并更新
   macOS 菜单；重复、无修饰符和保留组合以内联错误拒绝；“未绑定”是明确的本地化
@@ -3253,14 +3255,17 @@ PI-Desktop 图标；两个表面都不会暴露库存 Electron 名称或图标�
   且绝不走关闭路径，因此不会弹出关闭行为询问、也不会退出应用；该键刻意避开
   `Cmd/Ctrl + W`，因为 macOS 把它用于自己的关闭窗口命令；已弃用的
   `Cmd/Ctrl + Shift + W` 组合键不再注册，已存储的 `closeWindow` / `summonWindow`
-  覆盖项会并入该开关键（D438、D439）。
+  覆盖项会并入该开关键（D438、D439）。不带其他修饰键的 `Ctrl + R` 在 Chromium
+  重新加载主渲染器之前被消费，未发送的草稿得以保留；macOS 的 `Cmd + R` 与
+  「显示 → 重新加载」仍然可用。
 - **链接规格**：`04-ux/06-settings-ia.md`、`04-ux/07-ui-design-system.md`、
   `03-runtime/01-ipc-protocol.md`
 - **接受**：F（设置持久性）、质量（键盘可访问性）
 - **里程碑**：M5
 - **状态**：单位覆盖（`keyboard-shortcuts.test.ts`、
-  `settings-keyboard-shortcuts.test.mjs`、`window-toggle-shortcut.test.mjs`、
-  host 设置 RPC 测试）；渲染场景草稿
+  `settings-keyboard-shortcuts.test.mjs`、`window-menu.test.mjs`、
+  `window-toggle-shortcut.test.mjs`、host 设置 RPC 测试）；`test:e2e:boot`
+  验证主窗口的 `Ctrl + R` 输入已被消费；完整渲染设置旅程仍为草稿
 
 #### E2E-073a：开发者模式控制开发者工具控制台
 

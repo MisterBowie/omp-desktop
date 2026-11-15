@@ -5222,7 +5222,10 @@ identify the platform validation still needed.
   13) Seed one profile with a stored customized `closeWindow` binding and one
   with a customized `summonWindow` binding; confirm each profile keeps that
   binding on the single toggle row after restart and that `Cmd/Ctrl + Shift +
-  W` registers nothing.
+  W` registers nothing. 14) With an unsent composer draft in the main window,
+  press unmodified `Ctrl + R`; confirm the renderer remains loaded and the
+  draft remains intact. On macOS, confirm `Cmd + R` and the explicit View →
+  Reload menu action are unchanged.
 - **Expected**: Actions are grouped as Navigation, Agent, and Window with
   platform-native key labels; recording has visible focus and `Escape` cancels;
   the custom Search chord takes effect immediately, replaces the old chord,
@@ -5240,14 +5243,18 @@ identify the platform validation still needed.
   it is globally registered and deliberately avoids `Cmd/Ctrl + W`, which macOS
   spends on its own close-window command; the retired `Cmd/Ctrl + Shift + W`
   chord registers nothing, and a stored `closeWindow`/`summonWindow` override
-  folds into the toggle (D438, D439).
+  folds into the toggle (D438, D439). An unmodified `Ctrl + R` is consumed
+  before Chromium reloads the main renderer, preserving the unsent draft;
+  macOS `Cmd + R` and View → Reload remain available.
 - **Specs linked**: `04-ux/06-settings-ia.md`, `04-ux/07-ui-design-system.md`,
   `03-runtime/01-ipc-protocol.md`
 - **Acceptance**: F (settings persistence), Quality (keyboard accessibility)
 - **Milestone**: M5
 - **Status**: Unit-covered (`keyboard-shortcuts.test.ts`,
-  `settings-keyboard-shortcuts.test.mjs`, `window-toggle-shortcut.test.mjs`,
-  host settings RPC test); rendered scenario Draft
+  `settings-keyboard-shortcuts.test.mjs`, `window-menu.test.mjs`,
+  `window-toggle-shortcut.test.mjs`, host settings RPC test);
+  `test:e2e:boot` verifies the main-window `Ctrl + R` input is consumed. The
+  full rendered settings journey remains Draft.
 
 #### E2E-073a: Developer mode gates the developer-tools console
 
