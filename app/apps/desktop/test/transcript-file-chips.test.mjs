@@ -42,7 +42,7 @@ test("a file chip is routed by where the reference resolved, never optimisticall
   assert.match(hook, /resolved\.primary && isHtmlFilePath\(resolved\.path\)/);
   assert.match(hook, /FILE_MANAGER_PLUGIN_TAB/);
   assert.match(hook, /fileManagerPluginTab\(resolved\.path\)/);
-  assert.match(hook, /openFile\(resolved\.absolutePath, mimeType\)/);
+  assert.match(hook, /openFile\(resolved\.absolutePath, mimeType, position\)/);
   assert.match(api, /fsOpen: \(path: string\) => invoke\(IPC\.invoke\.fsOpen, \{ path \}\)/);
 });
 
@@ -55,7 +55,7 @@ test("a tool row and a tool result row open a file where the message body does",
   assert.match(hook, /const openFileRef = useOpenChatFileRef\(\);/);
   assert.match(
     hook,
-    /target\.kind === "file" \? openFileRef\(target\.path\) : openHttpUrl\(target\.url\)/,
+    /target\.kind === "file"\s*\?\s*openFileRef\(\s*target\.path,\s*undefined,\s*undefined,[\s\S]*?\)\s*:\s*openHttpUrl\(target\.url\)/,
   );
   assert.doesNotMatch(hook, /openFile\(target\.path\)/);
   // Both surfaces still call that opener, and neither reaches the host viewer's

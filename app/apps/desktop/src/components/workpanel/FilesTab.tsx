@@ -119,7 +119,7 @@ function HighlightedText({ path, content }: { path: string; content: string }) {
     <pre className="file-viewer-code">
       {tokens
         ? tokens.tokens.map((row, i) => (
-            <div className="file-viewer-line" key={i}>
+            <div className="file-viewer-line" data-line={i + 1} key={i}>
               {row.length === 0
                 ? "\n"
                 : row.map((token, j) => (
@@ -130,7 +130,7 @@ function HighlightedText({ path, content }: { path: string; content: string }) {
             </div>
           ))
         : visible.split("\n").map((line, i) => (
-            <div className="file-viewer-line" key={i}>
+            <div className="file-viewer-line" data-line={i + 1} key={i}>
               {line || "\n"}
             </div>
           ))}
@@ -155,8 +155,14 @@ export function FilesTab() {
   const [dirs, setDirs] = useState<Record<string, DirState>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
+  // The line a chat `path:line` reference asked for. It also keeps a Markdown
+  // file in its source view, because the rendered view has no line numbers.
+  const [selectedLine, setSelectedLine] = useState<number | undefined>();
   const [file, setFile] = useState<FsReadResult | null>(null);
   const [fileError, setFileError] = useState(false);
+  const viewerBodyRef = useRef<HTMLDivElement>(null);
+  // A requested line is revealed once, after its file has been drawn.
+  const revealLineRef = useRef<number | undefined>(undefined);
 
   // Workspace switches reset all browsing state. Guarded so it only fires on
   // an actual root change: an unconditional [root] effect also runs on the
@@ -173,6 +179,8 @@ export function FilesTab() {
     setDirs({});
     setExpanded(new Set());
     setSelected(null);
+    setSelectedLine(undefined);
+    revealLineRef.current = undefined;
     setFile(null);
     setFileError(false);
   }, [scope]);
@@ -212,8 +220,11 @@ export function FilesTab() {
     [dirs, loadDir],
   );
 
-  const openFile = useCallback(async (rel: string, mimeType?: string) => {
+  const openFile = useCallback(
+    async (rel: string, mimeType?: string, line?: number) => {
     setSelected(rel);
+    setSelectedLine(line);
+    revealLineRef.current = line;
     setFile(null);
     setFileError(false);
     try {
@@ -223,7 +234,22 @@ export function FilesTab() {
       if (scopeRef.current !== scopeOwner) return;
       setFileError(true);
     }
-  }, [scopeOwner, sessionId]);
+    },
+    [scopeOwner, sessionId],
+  );
+
+  // Scroll to the requested line once the file's lines are in the document.
+  // Doing it from an effect on `file`, not a timer after the read, means the
+  // line exists when it is looked up, and a stale or replaced file never moves
+  // the view.
+  useEffect(() => {
+    const line = revealLineRef.current;
+    if (line === undefined || !file || file.kind !== "text") return;
+    revealLineRef.current = undefined;
+    viewerBodyRef.current
+      ?.querySelector(`[data-line="${line}"]`)
+      ?.scrollIntoView({ block: "center" });
+  }, [file]);
 
   // Chat-initiated previews: open the file and expand its ancestor folders
   // so "back" lands on a tree that reveals it. Attachment blobs and absolute
@@ -249,7 +275,7 @@ export function FilesTab() {
       setExpanded((prev) => new Set([...prev, ...ancestors]));
       for (const dir of ancestors) void loadDir(dir);
     }
-    void openFile(path, fileRequest.mimeType);
+    void openFile(path, fileRequest.mimeType, fileRequest.line);
   }, [fileRequest, root, loadDir, openFile]);
 
   const renderDir = (rel: string, depth: number): React.ReactNode => {
@@ -335,6 +361,8 @@ export function FilesTab() {
             ariaLabel={t("panel.files.back")}
             onClick={() => {
               setSelected(null);
+              setSelectedLine(undefined);
+              revealLineRef.current = undefined;
               setFile(null);
             }}
           >
@@ -354,12 +382,14 @@ export function FilesTab() {
             <IconExternal size={14} />
           </TooltipButton>
         </div>
-        <div className="file-viewer-body">
+        <div className="file-viewer-body" ref={viewerBodyRef}>
           {fileError ? (
             <WorkTabEmpty icon={IconFileText} title={t("panel.files.error")} />
           ) : !file ? (
             <div className="file-tree-note">{t("panel.files.loading")}</div>
-          ) : file.kind === "text" && isMarkdownPath(selected) ? (
+          ) : file.kind === "text" &&
+            isMarkdownPath(selected) &&
+            selectedLine === undefined ? (
             <div className="file-viewer-markdown prose-chat">
               <Markdown source={file.content ?? ""} baseDir={fileDirOf(selected)} />
             </div>

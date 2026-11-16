@@ -230,3 +230,88 @@ test("a refused clipboard operation reports its failure", async () => {
     assert.equal(calls.toasts[0]?.[0], "chat.copyFailed");
   }, true);
 });
+
+// A `path:line` reference asks to read a line. Only the host file tab can
+// scroll to one, so a plain click on it never goes to the bundled file view or
+// the side browser, whatever the file is.
+const at = (line, column) => ({ line, column });
+async function openAt(path, position, destination) {
+  opener()(path, undefined, undefined, { ...position, ...(destination ? { destination } : {}) });
+  await flush();
+}
+const srcMatch = (extra = {}) =>
+  match({ relativePath: "src/a.ts", absolutePath: "/project/src/a.ts", ...extra });
+
+test("a positioned project file opens the host tab at its line, not the file manager", async () => {
+  reset(srcMatch());
+  await openAt("src/a.ts", at(42, 7));
+  assert.deepEqual(calls.files, [["src/a.ts", undefined, { line: 42, column: 7 }]]);
+  assert.deepEqual(calls.tabs, [], "the bundled file view has no line contract");
+  assert.deepEqual(calls.urls, []);
+});
+
+test("a line without a column is passed as a line only", async () => {
+  reset(srcMatch());
+  await openAt("src/a.ts", { line: 9 });
+  assert.deepEqual(calls.files, [["src/a.ts", undefined, { line: 9, column: undefined }]]);
+});
+
+test("a positioned HTML reference reads the source instead of running the page", async () => {
+  reset();
+  await openAt("page.html", at(12));
+  assert.deepEqual(calls.files, [["pages/page.html", undefined, { line: 12, column: undefined }]]);
+  assert.deepEqual(calls.urls, [], "no side browser");
+  assert.deepEqual(calls.tabs, []);
+});
+
+test("positioned scratch and sibling-folder files open the host tab at their absolute path", async () => {
+  for (const value of [
+    srcMatch({ root: "scratch", absolutePath: "/data/scratch/session-1/out.log", relativePath: "out.log" }),
+    srcMatch({ projectRoot: { primary: false }, absolutePath: "/other/src/a.ts" }),
+  ]) {
+    reset(value);
+    await openAt("a.ts", at(3));
+    assert.deepEqual(calls.files, [[value.absolutePath, undefined, { line: 3, column: undefined }]]);
+    assert.deepEqual(calls.tabs, []);
+  }
+});
+
+test("an explicit File Manager destination still wins over a position", async () => {
+  reset(srcMatch());
+  await openAt("src/a.ts", at(42), "file-manager");
+  assert.equal(calls.tabs[0]?.location, "src/a.ts", "the user chose that view");
+  assert.equal(calls.tabs[0]?.line, undefined);
+  assert.deepEqual(calls.files, []);
+});
+
+test("an unpositioned click on the same file still prefers the file manager", async () => {
+  reset(srcMatch());
+  await open(undefined, "a.ts");
+  assert.equal(calls.tabs[0]?.location, "src/a.ts");
+  assert.deepEqual(calls.files, []);
+});
+
+test("a position on a reference that resolves to nothing opens nothing", async () => {
+  reset(null);
+  await openAt("gone.ts", at(5));
+  assert.deepEqual(calls.files, []);
+  assert.deepEqual(calls.tabs, []);
+  assert.equal(calls.toasts[0]?.[0], "chat.fileRefMissing");
+});
+
+test("a preview target forwards its position to the opener", async () => {
+  reset(srcMatch());
+  let openTarget;
+  function Harness() { openTarget = preview.useOpenPreviewTarget(); return null; }
+  renderToStaticMarkup(React.createElement(Harness));
+  openTarget({ kind: "file", path: "src/a.ts", line: 42, column: 7 });
+  await flush();
+  assert.deepEqual(calls.files, [["src/a.ts", undefined, { line: 42, column: 7 }]]);
+  assert.deepEqual(calls.tabs, []);
+
+  reset(srcMatch());
+  openTarget({ kind: "file", path: "src/a.ts" });
+  await flush();
+  assert.equal(calls.tabs[0]?.location, "src/a.ts", "no position, file manager as before");
+  assert.deepEqual(calls.files, []);
+});

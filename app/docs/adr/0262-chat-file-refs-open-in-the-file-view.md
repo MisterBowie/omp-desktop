@@ -48,7 +48,13 @@ work-panel tab already carries was honoured by main for `pi.browser` only.
    - a reference that matches nothing opens **nothing** and reports itself. No
      empty panel, no blank browser page.
 2. **The destination follows where the reference resolved.** A project file
-   opens in the `pi.file-manager` view. A file in the session scratch or
+   opens in the `pi.file-manager` view, except a `path:line[:col]` reference,
+   which opens in the host's read-only `file:` tab so the requested line can be
+   brought into view: the bundled view accepts opaque path locations and has no
+   line-navigation contract, and the host viewer already scrolls. The position
+   is carried beside the path (never inside it), so resolution and the file
+   view's location stay plain paths, and a destination chosen explicitly from
+   the context menu is not overridden. A file in the session scratch or
    attachment store opens in the host `file:` tab, because it lives outside that
    view's project root — see point 4. A workspace `.html` / `.htm` file still
    opens in the side browser (ADR 0163), for an agent reply and a user chip

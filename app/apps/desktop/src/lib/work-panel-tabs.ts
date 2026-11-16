@@ -12,6 +12,9 @@ export type WorkPanelTab = {
   location?: string;
   /** Stored attachment mimeType for extension-less `attachments/<sha256>` images. */
   mimeType?: string;
+  /** Optional 1-based line/column for host file tabs (chat `path:line` refs). */
+  line?: number;
+  column?: number;
 };
 
 export type WorkPanelTabsState = {
@@ -21,8 +24,34 @@ export type WorkPanelTabsState = {
 
 export type WorkPanelContext = WorkPanelTabsState & {
   open: boolean;
-  fileRequest: { path: string; seq: number; mimeType?: string } | null;
+  fileRequest: {
+    path: string;
+    seq: number;
+    mimeType?: string;
+    line?: number;
+    column?: number;
+  } | null;
 };
+
+/**
+ * The file-view request an active file tab stands for. Every transition that
+ * activates a file tab builds its request here, so the position a chat
+ * `path:line` reference carried reaches the viewer no matter whether the tab
+ * was opened, replaced, activated, or surfaced by closing its neighbour.
+ */
+export function createWorkPanelFileRequest(
+  tab: WorkPanelTab,
+  seq: number,
+): WorkPanelContext["fileRequest"] {
+  if (tab.kind !== "file" || !tab.resource) return null;
+  return {
+    path: tab.resource,
+    seq,
+    ...(tab.mimeType ? { mimeType: tab.mimeType } : {}),
+    ...(tab.line != null ? { line: tab.line } : {}),
+    ...(tab.column != null ? { column: tab.column } : {}),
+  };
+}
 
 let newWorkPanelTabSequence = 0;
 
@@ -239,13 +268,19 @@ export function normalizeWorkPanelFilePath(path: string): string {
   return absolute ? `/${normalized}` : normalized;
 }
 
-export function fileWorkPanelTab(path: string, mimeType?: string): WorkPanelTab {
+export function fileWorkPanelTab(
+  path: string,
+  mimeType?: string,
+  position?: { line?: number; column?: number },
+): WorkPanelTab {
   const resource = normalizeWorkPanelFilePath(path);
   return {
     id: `file:${resource}`,
     kind: "file",
     resource,
     ...(mimeType ? { mimeType } : {}),
+    ...(position?.line != null ? { line: position.line } : {}),
+    ...(position?.column != null ? { column: position.column } : {}),
   };
 }
 

@@ -20,7 +20,11 @@ import {
   THINKING_LEVELS,
   type ThinkingLevel,
 } from "@pi-desktop/shared";
-import { useOpenChatFileRef, useOpenPreviewTarget } from "../../../hooks/use-preview-target";
+import {
+  useOpenChatFileRef,
+  useOpenPreviewTarget,
+  type ChatFileOpenOptions,
+} from "../../../hooks/use-preview-target";
 import { useDisclosureAnchorNotifier } from "../../../lib/disclosure-anchor-context";
 import { isThinkingActive, resolveThinkingDisplayMode } from "../../../lib/turn-process";
 import { TranscriptSearchContext } from "../../../lib/transcript-search-context";
@@ -29,7 +33,7 @@ export { useAutomaticDisclosure } from "./disclosure";
 import { messageThinking as thinkingText } from "../../../lib/assistant-turns";
 import { useReferencedImageDataUrl } from "../../../lib/use-referenced-image-data-url";
 import { useVerifiedChatText } from "../../../hooks/use-verified-chat-text";
-import { isHtmlFilePath } from "../../../lib/chat-links";
+import { fileTargetRef, isHtmlFilePath } from "../../../lib/chat-links";
 import type { SourcePositionProps } from "../../../lib/markdown-source";
 import { getToolAction, type ToolAction } from "../../../lib/tool-display";
 import {
@@ -439,14 +443,27 @@ export function FileRefChip({
   path,
   kind,
   onOpen,
+  line,
+  column,
   ...position
 }: {
   name: string;
   path: string;
   kind?: "image" | "file";
-  onOpen: (path: string) => void;
+  onOpen: (
+    path: string,
+    baseDir?: string,
+    mimeType?: string,
+    options?: ChatFileOpenOptions,
+  ) => void;
+  /** 1-based position from a `path:line[:col]` reference. */
+  line?: number;
+  column?: number;
 } & SourcePositionProps) {
   const { t } = useTranslation();
+  // The chip shows the leaf name; the full reference, position included, is
+  // what the tooltip and the accessible name say.
+  const reference = fileTargetRef({ path, line, column });
   const { fileMenu, openFileMenu, closeFileMenu } = useChatFileMenu();
   const Icon = fileChipIcon(name, kind);
   const html = isHtmlFilePath(path) || isHtmlFilePath(name);
@@ -456,9 +473,13 @@ export function FileRefChip({
         type="button"
         className="composer-chip chat-file-chip"
         {...position}
-        title={`${html ? t("chat.previewUrl") : t("chat.openFile")} — ${path}`}
-        aria-label={`${name} — ${path}`}
-        onClick={() => onOpen(path)}
+        title={`${html ? t("chat.previewUrl") : t("chat.openFile")} — ${reference}`}
+        aria-label={`${name} — ${reference}`}
+        onClick={() =>
+          line === undefined
+            ? onOpen(path)
+            : onOpen(path, undefined, undefined, { line, column })
+        }
         onContextMenu={(event) => openFileMenu(event, { path })}
       >
         <span className="composer-chip-icon" aria-hidden>
@@ -529,6 +550,8 @@ export function LinkifiedText({ text, attachments }: { text: string; attachments
             key={index}
             name={segment.label}
             path={segment.target.path}
+            line={segment.target.line}
+            column={segment.target.column}
             onOpen={openFileRef}
             {...position}
           />

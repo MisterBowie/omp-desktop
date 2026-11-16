@@ -5331,7 +5331,7 @@ eleven-tool-round desktop paths are verified by
   3. 打开文件管理器，确认文件树按需加载目录，并忽略 `node_modules`、`.git` 和 `.env`。把视图左上角的文件夹控件切到项目的第二个文件夹，确认文件树跟着切换，而应用显示的可见工作区不变，然后切回项目的主文件夹。
   4. 右键一个文件，确认提供“用默认应用打开”和“在文件夹中显示”且可用；右键一个目录，确认不提供这两项，因为宿主会拒绝目录。
   5. 打开文本文件、编辑并保存，确认磁盘上的文件已改变且编辑器保留保存后的内容。在暗色外观下按 `Ctrl/Cmd+F`，确认查找文本、替换文本和操作按钮文字在带主题的输入框与按钮上清晰可读；切换到亮色外观后重复一次。在应用之外改动同一文件，再次编辑并保存，确认报告冲突而不是覆盖外部改动。点击二进制文件，确认显示不支持预览而不是打印替换字符；依次打开图片、CSV 和 Markdown，确认各自使用专属查看器。切换到简体中文，确认文件树、查看器和上下文菜单均已本地化。切换项目后确认文件树立即更新，不必等待轮询。
-  6. 点击对话中的项目文件路径，确认它在本视图中打开该文件——对话点击现在优先使用文件视图，而不是宿主的 `file:` 选项卡。
+  6. 点击对话中的项目文件路径，确认它在本视图中打开该文件——对话点击现在优先使用文件视图，而不是宿主的 `file:` 选项卡。再点击带行号的对话引用，例如 `src/example.ts:42`：即使本视图已启用，也在宿主 `file:` 选项卡中打开并定位到该行，因为本视图没有跳行接口。
   7. 禁用文件管理器插件，确认视图从菜单和面板消失，且此时点击对话中的文件路径会退回宿主的 `file:<path>` 选项卡（位于「已打开项目」下）。
   8. 重新启用并重启应用，确认启用状态和文件树恢复，注册表没有重复行。
 - **预期**：这一面板完全通过公开插件贡献通道运行，可由用户禁用但不可卸载；由宿主代为执行的动作遵守声明的 `fs.read` 范围，插件自身的读写仍留在它当前浏览的那一个项目文件夹的牢笼内（ADR 0241、ADR 0263）。
@@ -5514,9 +5514,9 @@ eleven-tool-round desktop paths are verified by
 | 品质（Skill 常驻与输入法斜杠别名） | E2E-254、E2E-255 |
 | C — 对话和直播（导入可见性） | E2E-257 |
 | F——持久化（导入可见性） | E2E-257 |
-| C — 对话和直播（聊天文件引用） | E2E-CHAT-shorthand-file-ref-opens-the-matching-file、E2E-CHAT-file-ref-opens-the-surface-that-owns-it |
+| C — 对话和直播（聊天文件引用） | E2E-CHAT-shorthand-file-ref-opens-the-matching-file、E2E-CHAT-file-ref-opens-the-surface-that-owns-it、E2E-CHAT-file-ref-line-opens-the-host-viewer-at-that-line |
 | G——插件（聊天文件引用） | E2E-CHAT-file-ref-opens-the-surface-that-owns-it、E2E-PLUGIN-file-view-collapse-persists |
-| 品质（聊天文件引用） | E2E-CHAT-shorthand-file-ref-opens-the-matching-file、E2E-CHAT-file-ref-opens-the-surface-that-owns-it、E2E-PLUGIN-file-view-collapse-persists |
+| 品质（聊天文件引用） | E2E-CHAT-shorthand-file-ref-opens-the-matching-file、E2E-CHAT-file-ref-opens-the-surface-that-owns-it、E2E-PLUGIN-file-view-collapse-persists、E2E-CHAT-file-ref-line-opens-the-host-viewer-at-that-line |
 | G——插件（项目文件夹根） | E2E-PLUGIN-file-view-switches-folder-per-project |
 | 安全性（项目文件夹根） | E2E-PLUGIN-file-view-switches-folder-per-project |
 | 品质（项目文件夹根） | E2E-PLUGIN-file-view-switches-folder-per-project |
@@ -7149,6 +7149,21 @@ eleven-tool-round desktop paths are verified by
 - **验收**：C（对话和直播）、G（插件）、质量
 - **里程碑**：M5
 - **状态**：单元已覆盖（`apps/desktop/test/transcript-file-chips.test.mjs`）；完整 UI 旅程仍为草稿（除非用户明确要求，否则不要在本地跑 E2E）
+
+#### E2E-CHAT-file-ref-line-opens-the-host-viewer-at-that-line
+
+- **前提条件**：内置文件管理器插件已加载并启用。项目里有至少 90 行的 `src/scroll-target.txt`、一个 Markdown 文件 `docs/readme.md` 和一个 `.html` 页面。助手回复以裸文本、行内代码和链接三种写法提到 `src/scroll-target.txt:65:4`；已发送的用户消息包含同一个 token，后面跟一个逗号。
+- **步骤**：1）点击已发送用户消息里的芯片。2）在助手回复中分别点击这个引用的三种写法。3）点击 `docs/readme.md:5`，再点击带行号的 `.html` 页面。4）右键用户芯片并选择在文件管理器中打开。5）点击一个文件里不存在的行号，再点击一个指向图片的引用。
+- **预期**：
+  - 即使文件管理器插件可用，也在宿主只读 `file:` 选项卡中打开该文件，第 65 行滚动到查看器中部，不会新增文件管理器选项卡。芯片仍显示叶子名，工具提示和无障碍名称为 `src/scroll-target.txt:65:4`，token 后面的逗号留在芯片之外。
+  - 回复中的三种写法表现一致；换一行再次点击会复用该选项卡并滚动到新行。
+  - Markdown 文件以源码打开且第 5 行在视野内，页面以源码打开而不是进入侧边浏览器。
+  - 显式选择文件管理器时，打开的是文件管理器视图，不带行号。
+  - 文件没有的行号和非文本文件正常打开，不滚动也不报错。
+- **链接规格**：`04-ux/08-component-spec.md` §8.3、ADR 0262
+- **验收**：C（对话和直播）、质量
+- **里程碑**：维护
+- **状态**：由 `pnpm test:e2e:file-ref-line-scroll` 自动化：在真实 Chromium 页面中挂载生产的芯片和文件查看器，在文件管理器视图可用时点击 `path:line:col` 芯片，并断言宿主选项卡、其请求以及目标行位于查看器内。路由、位置解析、请求转换和查看器定位由 `chat-file-open-with.test.mjs`、`chat-links.test.mjs`、`work-panel-file-position.test.mjs`、`files-tab-line-reveal.test.mjs` 覆盖。移植自上游 PI-Desktop b08c588e、1676e721、d8ac99d0、eb4a0aaa。
 
 #### E2E-181：导入的技能会出现在下一个会话的目录里
 

@@ -1677,8 +1677,9 @@ Single message render — either user (plaintext) or assistant (markdown streami
    or attachment file in the host `file:` tab, and a `.html`/`.htm` page of the
    primary folder in the side browser. A primary-folder file is addressed to the
    view as a project-relative path and a sibling-folder file as an absolute one,
-   which is also how scratch and attachment files are addressed. A resolved
-   image thumbnail resolves and opens the same way. A chip whose reference
+   which is also how scratch and attachment files are addressed. A
+   `path:line[:col]` reference opens the host `file:` tab scrolled to that line
+   instead. A resolved image thumbnail resolves and opens the same way. A chip whose reference
    matches nothing opens nothing and reports itself; the OS default application
    is no longer what this click does.
   HTTP(S) URLs remain inline text links. Bare URLs preserve balanced parentheses
@@ -1701,7 +1702,9 @@ Single message render — either user (plaintext) or assistant (markdown streami
   project (ADR 0263): the resolved file in the bundled
   `pi.file-manager` view (the host `file:` tab without it), a `.html`/`.htm`
   page of the primary folder in the side browser, and nothing plus a report when
-  the reference matches no file. Local markdown images render
+  the reference matches no file. A token that carries `:line[:col]` opens the
+  resolved file in the host `file:` tab scrolled to that line. Local markdown
+  images render
   inline via the same contained data-URL channel, with a chip fallback.
   Unprefixed relative paths
   resolve from the workspace root; `./` and `../` resolve from the workspace
@@ -3145,6 +3148,21 @@ Anatomy:
   does. HTTP(S)
   URLs stay text links. Plain clicks follow the Link open destination setting,
   and right-clicking exposes the same external, work-panel, and copy actions.
+- A file reference that carries a position — `path:line` or `path:line:col`, in
+  a sent message, an inline code span, a link, or a bare path in a reply — opens
+  the resolved file in the host read-only `file:` tab and scrolls that line to
+  the middle of the viewer once the file is drawn. The bundled `pi.file-manager`
+  view has no line-navigation contract, so this holds for every project file
+  even while that view is available: a `.html`/`.htm` page opens as source
+  rather than in the side browser, and a Markdown file stays in its source view
+  because the rendered page has no line numbers. Scratch, attachment, and
+  sibling-folder files open there as they do without a position. A line the file
+  does not have, or a file that is not text, is not scrolled. The chip still
+  shows the leaf name; its tooltip and accessible name carry the full
+  `path:line:col`. Punctuation after the position is prose (`@src/a.ts:42,`
+  keeps its comma outside the chip). A destination chosen explicitly from the
+  context menu still goes where the user chose, without a line. Opening the same
+  file at another line replaces the position and scrolls again (ADR 0262).
 - States: keyboard-active row uses the shared `kb-active` treatment; empty
   query lists everything (slash) / recently indexed order (file); zero
   matches renders the localized empty row and the menu counts as closed for

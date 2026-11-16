@@ -60,10 +60,13 @@ test("markdown renderer still streams by memoized blocks", () => {
 test("markdown resolves relative file links against a base directory", () => {
   assert.match(markdownSource, /baseDir\?: string/);
   assert.match(markdownSource, /remarkChatFileLinks/);
+  // A linkified `path:line` href is split into path and position first, and the
+  // path alone is resolved against the base directory.
   assert.match(
     markdownSource,
-    /toWorkspaceRel\(safeDecodeUri\(href\), root, baseDir\)/,
+    /splitFileRefPosition\(safeDecodeUri\(href\)\)/,
   );
+  assert.match(markdownSource, /toWorkspaceRel\(path, root, baseDir\)/);
   assert.match(filesTabSource, /baseDir=\{fileDirOf\(selected\)\}/);
 });
 

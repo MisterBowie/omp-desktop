@@ -486,10 +486,24 @@ test("work panel context is retained by session instead of cleared on selection"
 
 test("file preview request ids stay unique across session contexts", () => {
   assert.match(storeSource, /let workPanelFileRequestSeq = 0/);
-  assert.ok(
-    storeSource.match(/seq:\s*\+\+workPanelFileRequestSeq/g)?.length >= 3,
-    "open and activation paths must use the shared request sequence",
+  // One builder owns the sequence and the request's fields (path, mime type,
+  // and the line a chat reference asked for) ...
+  assert.equal(
+    storeSource.match(/\+\+workPanelFileRequestSeq/g)?.length,
+    1,
+    "only the shared builder advances the request sequence",
   );
+  assert.match(
+    storeSource,
+    /createWorkPanelFileRequest\(tab, \+\+workPanelFileRequestSeq\)/,
+  );
+  // ... and every transition that can surface a file tab goes through it, so no
+  // path rebuilds a request that silently drops the position.
+  assert.ok(
+    storeSource.match(/nextFileRequest\(/g)?.length === 4,
+    "open, replace, activate, and close paths must use the shared builder",
+  );
+  assert.doesNotMatch(storeSource, /seq:\s*\+\+workPanelFileRequestSeq/);
   assert.doesNotMatch(storeSource, /seq:\s*\([^)]*fileRequest\?\.seq[^)]*\) \+ 1/);
 });
 

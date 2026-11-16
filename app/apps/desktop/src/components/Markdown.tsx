@@ -58,6 +58,7 @@ import {
   remarkChatFileLinks,
   resolvePreviewTarget,
   safeDecodeUri,
+  splitFileRefPosition,
   toWorkspaceRel,
 } from "../lib/chat-links";
 import {
@@ -484,7 +485,14 @@ function InlineCode({
         : undefined}
       onClick={() =>
         target.kind === "file"
-          ? openFileRef(text ?? target.path, baseDir)
+          ? openFileRef(
+              text ?? target.path,
+              baseDir,
+              undefined,
+              target.line === undefined
+                ? undefined
+                : { line: target.line, column: target.column },
+            )
           : openHttpUrl(target.url)
       }
     >
@@ -539,7 +547,7 @@ function Anchor({
   const onContextMenu = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (!href) return;
     if (!/^https?:\/\//i.test(href)) {
-      const decoded = safeDecodeUri(href);
+      const decoded = splitFileRefPosition(safeDecodeUri(href)).path;
       const path = toWorkspaceRel(decoded, root, baseDir)
         ?? (/^(?:\/|[a-z]:[\\/])/i.test(decoded) ? decoded : null);
       if (path) openFileMenu?.(event, { path, baseDir });
@@ -588,10 +596,12 @@ function Anchor({
       openHttpUrl(href);
       return;
     }
-    const rel = toWorkspaceRel(safeDecodeUri(href), root, baseDir);
+    // A linkified `path:line[:col]` reference keeps its position in the href.
+    const { path, position } = splitFileRefPosition(safeDecodeUri(href));
+    const rel = toWorkspaceRel(path, root, baseDir);
     if (rel) {
       e.preventDefault();
-      openFileRef(rel, baseDir);
+      openFileRef(rel, baseDir, undefined, position ?? undefined);
     }
   };
   return (

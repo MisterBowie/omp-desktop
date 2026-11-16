@@ -51,8 +51,58 @@ export function isHtmlFilePath(path: string): boolean {
   return /\.html?$/i.test(path);
 }
 
-function stripLineRef(path: string): string {
+/** Sentence punctuation that follows a reference in prose, not part of it. */
+const TRAILING_PUNCTUATION_RE = /[.,!?;:，。！？；：]+$/u;
+
+export function stripLineRef(path: string): string {
   return path.replace(/:\d+(?::\d+)?$/, "");
+}
+
+/** A 1-based source position carried by a `path:line[:col]` reference. */
+export type FileRefPosition = { line: number; column?: number };
+
+/**
+ * Trailing `:line[:col]` on a file token, if any. Punctuation that ends the
+ * sentence around the token (`src/a.ts:42,`) is not part of the position.
+ */
+export function parseFileRefPosition(text: string): FileRefPosition | null {
+  const token = text.trim().replace(TRAILING_PUNCTUATION_RE, "");
+  const match = token.match(/:(\d+)(?::(\d+))?$/);
+  if (!match) return null;
+  const line = Number(match[1]);
+  if (!Number.isFinite(line) || line < 1) return null;
+  const column = match[2] !== undefined ? Number(match[2]) : undefined;
+  return column !== undefined && Number.isFinite(column) && column >= 1
+    ? { line, column }
+    : { line };
+}
+
+/**
+ * Split a `path[:line[:col]]` reference into its path and position. A token
+ * without a position comes back untouched.
+ */
+export function splitFileRefPosition(text: string): {
+  path: string;
+  position: FileRefPosition | null;
+} {
+  const position = parseFileRefPosition(text);
+  if (!position) return { path: text, position: null };
+  return {
+    path: stripLineRef(text.trim().replace(TRAILING_PUNCTUATION_RE, "")),
+    position,
+  };
+}
+
+/** `path:line[:col]` spelling of a positioned file target, or the bare path. */
+export function fileTargetRef(target: {
+  path: string;
+  line?: number;
+  column?: number;
+}): string {
+  if (target.line === undefined) return target.path;
+  return target.column === undefined
+    ? `${target.path}:${target.line}`
+    : `${target.path}:${target.line}:${target.column}`;
 }
 
 function leafName(path: string): string {
@@ -182,7 +232,7 @@ export function toWorkspaceRel(
 }
 
 export type ChatPreviewTarget =
-  | { kind: "file"; path: string }
+  | { kind: "file"; path: string; line?: number; column?: number }
   | { kind: "url"; url: string };
 
 /** Resolve one raw chat token into a previewable target, or null. */
@@ -193,17 +243,23 @@ export function resolvePreviewTarget(
 ): ChatPreviewTarget | null {
   const trimmed = text.trim();
   if (isHttpUrl(trimmed)) return { kind: "url", url: trimmed };
-  const at = unwrapAtFileRef(trimmed);
+  const position = parseFileRefPosition(trimmed) ?? {};
+  // With a position, punctuation after it ends the sentence, so the path
+  // parsers must not see it either.
+  const pathText = "line" in position
+    ? trimmed.replace(TRAILING_PUNCTUATION_RE, "")
+    : trimmed;
+  const at = unwrapAtFileRef(pathText);
   if (at) {
     // Scratch/attachment @refs stay absolute so fs/open can contain them.
-    if (at.startsWith("/")) return { kind: "file", path: at };
+    if (at.startsWith("/")) return { kind: "file", path: at, ...position };
     const rel = toWorkspaceRel(at, root, baseDir);
-    return rel ? { kind: "file", path: rel } : null;
+    return rel ? { kind: "file", path: rel, ...position } : null;
   }
-  const file = parseFileRef(trimmed);
+  const file = parseFileRef(pathText);
   if (!file) return null;
   const rel = toWorkspaceRel(file, root, baseDir);
-  return rel ? { kind: "file", path: rel } : null;
+  return rel ? { kind: "file", path: rel, ...position } : null;
 }
 
 /** Tool-call args → preview target (Read/Write/Edit paths, fetch URLs). */
@@ -280,9 +336,13 @@ export function splitChatText(
   const scanner = new RegExp(SCAN_RE);
   for (let match = scanner.exec(text); match; match = scanner.exec(text)) {
     const start = match.index;
-    const raw = /^https?:\/\//i.test(match[0])
-      ? scanUrl(text, start)
-      : match[0];
+    const isUrl = /^https?:\/\//i.test(match[0]);
+    let raw = isUrl ? scanUrl(text, start) : match[0];
+    // A position ends a file reference: in `@src/a.ts:42, then` the comma is
+    // prose and stays outside the chip.
+    if (!isUrl && parseFileRefPosition(raw)) {
+      raw = raw.replace(TRAILING_PUNCTUATION_RE, "");
+    }
     scanner.lastIndex = start + raw.length;
     const target = resolvePreviewTarget(raw, root, baseDir);
     if (!target) continue;
@@ -344,10 +404,12 @@ export function linkifyMdastTree(
             next.push({ type: "text", value: segment.text });
             continue;
           }
+          // A positioned file keeps its `:line[:col]` in the link so the click
+          // handler can carry it to the viewer.
           const url =
             segment.target.kind === "url"
               ? segment.target.url
-              : segment.target.path;
+              : fileTargetRef(segment.target);
           next.push({
             type: "link",
             url,

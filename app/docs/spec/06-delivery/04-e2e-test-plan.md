@@ -8108,7 +8108,9 @@ identify the platform validation still needed.
      a poll.
   6. Click a project file path in the conversation. Confirm it opens in this
      view on that file — a chat click now prefers the file view over the host
-     `file:` tab.
+     `file:` tab. Click a conversation reference with a line, such as
+     `src/example.ts:42`: the host `file:` tab opens at that line even while this
+     view is enabled, because this view has no line-navigation contract.
   7. Disable the File Manager plugin. Confirm the view disappears from the menu
      and the panel, and that a clicked conversation file path falls back to the
      host `file:<path>` tab under Open resources.
@@ -8537,9 +8539,9 @@ identify the platform validation still needed.
 | G — Plugins (Independent session communication) | E2E-SESSION-independent-top-level-communication |
 | Quality (Independent session communication) | E2E-SESSION-independent-top-level-communication, E2E-SESSION-hover-card-model-and-links |
 | C — Conversation & stream (Hover card model and links) | E2E-SESSION-hover-card-model-and-links |
-| C — Conversation & stream (Chat file references) | E2E-CHAT-shorthand-file-ref-opens-the-matching-file, E2E-CHAT-file-ref-opens-the-surface-that-owns-it |
+| C — Conversation & stream (Chat file references) | E2E-CHAT-shorthand-file-ref-opens-the-matching-file, E2E-CHAT-file-ref-opens-the-surface-that-owns-it, E2E-CHAT-file-ref-line-opens-the-host-viewer-at-that-line |
 | G — Plugins (Chat file references) | E2E-CHAT-file-ref-opens-the-surface-that-owns-it, E2E-PLUGIN-file-view-collapse-persists |
-| Quality (Chat file references) | E2E-CHAT-shorthand-file-ref-opens-the-matching-file, E2E-CHAT-file-ref-opens-the-surface-that-owns-it, E2E-PLUGIN-file-view-collapse-persists |
+| Quality (Chat file references) | E2E-CHAT-shorthand-file-ref-opens-the-matching-file, E2E-CHAT-file-ref-opens-the-surface-that-owns-it, E2E-PLUGIN-file-view-collapse-persists, E2E-CHAT-file-ref-line-opens-the-host-viewer-at-that-line |
 | G — Plugins (project folder roots) | E2E-PLUGIN-file-view-switches-folder-per-project |
 | Security (project folder roots) | E2E-PLUGIN-file-view-switches-folder-per-project |
 | Quality (project folder roots) | E2E-PLUGIN-file-view-switches-folder-per-project |
@@ -11607,6 +11609,43 @@ are withdrawn with ADR 0165.
   `apps/desktop/test/tool-row-file-refs.test.mjs` for the work-panel entry each
   shape of resolution produces); full UI journey Draft (run only in a capable
   environment when this surface changes)
+
+#### E2E-CHAT-file-ref-line-opens-the-host-viewer-at-that-line
+
+- **Preconditions**: The bundled File Manager plugin is loaded and enabled. The
+  project holds `src/scroll-target.txt` with at least 90 lines, a Markdown file
+  `docs/readme.md`, and an `.html` page. An assistant reply mentions
+  `src/scroll-target.txt:65:4` as bare text, as an inline code span, and as a
+  link; a sent user message contains the same token followed by a comma.
+- **Steps**: 1) Click the chip in the sent user message. 2) Click the same
+  reference in the assistant reply in each of its three spellings. 3) Click
+  `docs/readme.md:5` and the `.html` page with a line. 4) Right-click the user
+  chip and choose Open in File Manager. 5) Click a reference with a line the
+  file does not have, then one to an image.
+- **Expected**:
+  - The host read-only `file:` tab opens on the file with line 65 scrolled to
+    the middle of the viewer, although the File Manager plugin is available; no
+    File Manager tab is added. The chip keeps the leaf name, its tooltip and
+    accessible name read `src/scroll-target.txt:65:4`, and the comma after the
+    token stays outside the chip.
+  - The three spellings in the reply behave the same way. Clicking one again at
+    another line reuses the tab and scrolls to the new line.
+  - The Markdown file opens as source with line 5 in view, and the page opens as
+    source rather than in the side browser.
+  - The explicit File Manager choice opens the File Manager view with no line.
+  - A line the file does not have, and a non-text file, open without scrolling
+    and without an error.
+- **Specs linked**: `04-ux/08-component-spec.md` §8.3, ADR 0262
+- **Acceptance**: C (conversation & stream), Quality
+- **Milestone**: Maintenance
+- **Status**: Automated in `pnpm test:e2e:file-ref-line-scroll`, which mounts
+  the production chip and file viewer in a real Chromium page, clicks a
+  `path:line:col` chip while the File Manager view is available, and asserts the
+  host tab, its request, and that the requested line is inside the viewer.
+  Routing, position parsing, request transitions, and the viewer's reveal are
+  covered by `chat-file-open-with.test.mjs`, `chat-links.test.mjs`,
+  `work-panel-file-position.test.mjs`, and `files-tab-line-reveal.test.mjs`.
+  Ported from upstream PI-Desktop b08c588e, 1676e721, d8ac99d0, and eb4a0aaa.
 
 #### E2E-181: An imported skill is listed in the next session catalog
 

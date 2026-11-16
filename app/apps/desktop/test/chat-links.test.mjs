@@ -6,9 +6,11 @@ import {
   isHttpUrl,
   linkifyMdastTree,
   parseFileRef,
+  parseFileRefPosition,
   remarkChatFileLinks,
   resolvePreviewTarget,
   splitChatText,
+  splitFileRefPosition,
   toWorkspaceRel,
 } from "../src/lib/chat-links.ts";
 
@@ -88,9 +90,11 @@ test("resolvePreviewTarget classifies urls and workspace files", () => {
     kind: "url",
     url: "https://example.com/docs",
   });
+  // A `:line` suffix stays out of the path and travels as the position.
   assert.deepEqual(resolvePreviewTarget("src/a.ts:10", ROOT), {
     kind: "file",
     path: "src/a.ts",
+    line: 10,
   });
   assert.deepEqual(resolvePreviewTarget("./README.md", ROOT, "docs"), {
     kind: "file",
@@ -349,4 +353,106 @@ test("adjacent parenthesis-wrapped URLs all remain independently linkable", () =
   const segments = splitChatText(source, ROOT);
   assert.equal(segments.filter(s => s.kind === "target").length, 1000);
   assert.equal(segments.map(s => s.text).join(""), source);
+});
+
+test("parseFileRefPosition reads a trailing line and column, not sentence punctuation", () => {
+  assert.deepEqual(parseFileRefPosition("src/a.ts:42"), { line: 42 });
+  assert.deepEqual(parseFileRefPosition("src/a.ts:42:7"), { line: 42, column: 7 });
+  // Punctuation that ends the sentence around the token is not part of it.
+  assert.deepEqual(parseFileRefPosition("src/a.ts:42,"), { line: 42 });
+  assert.deepEqual(parseFileRefPosition("src/a.ts:42:7。"), { line: 42, column: 7 });
+  assert.deepEqual(parseFileRefPosition("src/a.ts:42:"), { line: 42 });
+  // No position, or one that cannot name a line.
+  assert.equal(parseFileRefPosition("src/a.ts"), null);
+  assert.equal(parseFileRefPosition("src/a.ts:0"), null);
+  assert.deepEqual(parseFileRefPosition("src/a.ts:12:0"), { line: 12 });
+});
+
+test("splitFileRefPosition separates the path from the position it carries", () => {
+  assert.deepEqual(splitFileRefPosition("src/a.ts:42:7"), {
+    path: "src/a.ts",
+    position: { line: 42, column: 7 },
+  });
+  assert.deepEqual(splitFileRefPosition("src/a.ts:42,"), {
+    path: "src/a.ts",
+    position: { line: 42 },
+  });
+  assert.deepEqual(splitFileRefPosition("src/a.ts"), { path: "src/a.ts", position: null });
+});
+
+test("resolvePreviewTarget keeps the position of workspace, @, and absolute references", () => {
+  assert.deepEqual(resolvePreviewTarget("src/a.ts:42:7", ROOT), {
+    kind: "file",
+    path: "src/a.ts",
+    line: 42,
+    column: 7,
+  });
+  assert.deepEqual(resolvePreviewTarget("@src/a.ts:42", ROOT), {
+    kind: "file",
+    path: "src/a.ts",
+    line: 42,
+  });
+  assert.deepEqual(resolvePreviewTarget(`${ROOT}/src/a.ts:9`, ROOT), {
+    kind: "file",
+    path: "src/a.ts",
+    line: 9,
+  });
+  // Scratch and attachment references stay absolute, position included.
+  assert.deepEqual(resolvePreviewTarget("@/data/scratch/s/out.log:3", ROOT), {
+    kind: "file",
+    path: "/data/scratch/s/out.log",
+    line: 3,
+  });
+  // A token with no position stays position-free: no `line: undefined` keys.
+  assert.deepEqual(Object.keys(resolvePreviewTarget("src/a.ts", ROOT)), ["kind", "path"]);
+});
+
+test("a positioned @ reference ignores the punctuation after it", () => {
+  assert.deepEqual(resolvePreviewTarget("@src/a.ts:42,", ROOT), {
+    kind: "file",
+    path: "src/a.ts",
+    line: 42,
+  });
+  const segments = splitChatText("see @src/a.ts:42, then", ROOT);
+  assert.deepEqual(
+    segments.map((segment) => (segment.kind === "text" ? segment.text : `[${segment.text}]`)),
+    ["see ", "[@src/a.ts:42]", ", then"],
+    "the comma is prose and stays outside the chip",
+  );
+  assert.deepEqual(segments[1].target, { kind: "file", path: "src/a.ts", line: 42 });
+  assert.equal(segments[1].label, "a.ts");
+});
+
+test("splitChatText carries the position of a path:line reference", () => {
+  const segments = splitChatText("fails at apps/desktop/src/App.tsx:42:7 today", ROOT);
+  assert.deepEqual(segments[1].target, {
+    kind: "file",
+    path: "apps/desktop/src/App.tsx",
+    line: 42,
+    column: 7,
+  });
+  assert.equal(segments[1].text, "apps/desktop/src/App.tsx:42:7");
+});
+
+test("linkifyMdastTree keeps a positioned reference's line in the link", () => {
+  const tree = {
+    type: "root",
+    children: [
+      {
+        type: "paragraph",
+        children: [{ type: "text", value: "Look at apps/desktop/src/App.tsx:42:7 and apps/desktop/src/b.ts" }],
+      },
+    ],
+  };
+  linkifyMdastTree(tree, ROOT);
+  const links = tree.children[0].children.filter((node) => node.type === "link");
+  assert.deepEqual(
+    links.map((node) => node.url),
+    ["apps/desktop/src/App.tsx:42:7", "apps/desktop/src/b.ts"],
+  );
+  // The click handler splits the same spelling back into a path and a position.
+  assert.deepEqual(splitFileRefPosition(links[0].url), {
+    path: "apps/desktop/src/App.tsx",
+    position: { line: 42, column: 7 },
+  });
 });

@@ -29,7 +29,16 @@ export function useOpenPreviewTarget() {
   const openFileRef = useOpenChatFileRef();
   return useCallback(
     (target: ChatPreviewTarget) =>
-      target.kind === "file" ? openFileRef(target.path) : openHttpUrl(target.url),
+      target.kind === "file"
+        ? openFileRef(
+            target.path,
+            undefined,
+            undefined,
+            target.line === undefined
+              ? undefined
+              : { line: target.line, column: target.column },
+          )
+        : openHttpUrl(target.url),
     [openFileRef],
   );
 }
@@ -85,6 +94,13 @@ export type ChatFileOpenOptions = {
    * must not open in its place.
    */
   exact?: boolean;
+  /**
+   * 1-based position from a `path:line[:col]` reference. A positioned
+   * reference opens the host file tab, which scrolls to the line; the bundled
+   * file view has no line-navigation contract.
+   */
+  line?: number;
+  column?: number;
 };
 
 const EXACT_MATCHES = new Set(["exact-relative", "exact-absolute"]);
@@ -211,6 +227,8 @@ function useResolveChatFileRef() {
  * Explicit destinations follow the upstream HTML open-with flow. Plain clicks
  * retain this release's preview destinations: primary-folder HTML in the side
  * browser, project files in the available file view, other files in the host tab.
+ * A plain click on a positioned `path:line` reference opens the host tab for
+ * every project file, because the bundled file view cannot scroll to a line.
  */
 export function useOpenChatFileRef() {
   const { t } = useTranslation();
@@ -230,6 +248,11 @@ export function useOpenChatFileRef() {
       options?: ChatFileOpenOptions,
     ) => {
       const destination = options?.destination;
+      const hasPosition =
+        options?.line !== undefined || options?.column !== undefined;
+      const position = hasPosition
+        ? { line: options?.line, column: options?.column }
+        : undefined;
       void (async () => {
         const resolved = await resolveRef(path, baseDir, { exact: options?.exact });
         if (!resolved) return;
@@ -294,18 +317,20 @@ export function useOpenChatFileRef() {
           return;
         }
         if (resolved.inProject) {
-          if (resolved.primary && isHtmlFilePath(resolved.path)) {
+          // A positioned reference asks to read a line, not to run a page or
+          // browse a tree, and only the host file tab can scroll to it.
+          if (!hasPosition && resolved.primary && isHtmlFilePath(resolved.path)) {
             openUrl(resolved.path);
             return;
           }
-          if (hasPluginView(current.pluginViews, FILE_MANAGER_PLUGIN_TAB)) {
+          if (!hasPosition && hasPluginView(current.pluginViews, FILE_MANAGER_PLUGIN_TAB)) {
             openTab(fileManagerPluginTab(resolved.path));
             return;
           }
-          openFile(resolved.path, mimeType);
+          openFile(resolved.path, mimeType, position);
           return;
         }
-        openFile(resolved.absolutePath, mimeType);
+        openFile(resolved.absolutePath, mimeType, position);
       })();
     },
     [

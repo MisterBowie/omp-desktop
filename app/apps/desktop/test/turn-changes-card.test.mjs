@@ -463,7 +463,7 @@ test("exact open and reveal act on the recorded file and never on a same-named l
 
     actions.open("/repo/src/a.ts", undefined, undefined, { exact: true });
     await h.settle();
-    assert.deepEqual(files, [["src/a.ts", undefined]], "an exact project file opens in the work panel");
+    assert.deepEqual(files, [["src/a.ts", undefined, undefined]], "an exact project file opens in the work panel");
 
     actions.reveal("/repo/gone.ts", { exact: true });
     actions.open("/repo/gone.ts", undefined, undefined, { exact: true });
@@ -476,7 +476,7 @@ test("exact open and reveal act on the recorded file and never on a same-named l
     // Chat references keep their shorthand completion unless they ask for exact.
     actions.open("/repo/gone.ts");
     await h.settle();
-    assert.deepEqual(files.at(-1), ["other/gone.ts", undefined]);
+    assert.deepEqual(files.at(-1), ["other/gone.ts", undefined, undefined]);
   } finally {
     await h.cleanup();
   }
