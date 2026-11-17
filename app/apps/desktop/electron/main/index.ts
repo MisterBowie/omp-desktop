@@ -65,6 +65,7 @@ import {
 } from "./models-dev-catalog";
 import { VendorOAuth } from "./oauth";
 import { AppUpdaterController } from "./updater";
+import { createUpdateDismissalStore } from "./update-dismissal";
 import { catalogs, resolveLocale } from "@pi-desktop/i18n";
 import {
   baseWindowBounds,
@@ -595,6 +596,7 @@ const updater = new AppUpdaterController({
   currentVersion: APP_VERSION,
   isPackaged: !isDevelopmentBuild,
   getLocale: () => updaterLocale,
+  ...createUpdateDismissalStore(() => host),
 });
 
 /**

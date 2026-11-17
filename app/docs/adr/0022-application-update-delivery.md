@@ -83,3 +83,33 @@ Official GitHub tag macOS artifacts are Developer ID-signed, notarized, and
 stapled. Packaged macOS therefore uses the same in-app `electron-updater` lane
 as Windows NSIS and Linux AppImage. Local unsigned packaging without a
 certificate remains available (D078).
+
+## Amendment (D606): dismissing an update notice
+
+Ported from upstream PI-Desktop 1f51acd6 (#1317) and e356fb34, adapted to this
+product's updater.
+
+- The renderer gains one more allowlisted operation, `pi-desktop/updates/dismiss`.
+  It carries no argument: Main dismisses the version it is currently offering.
+  `UpdateState.dismissed` reports the decision.
+- Main stores the dismissed version as `updateDismissedVersion` in the
+  Host-owned app settings JSON and is its only writer. Settings reads and
+  writes that cross the renderer bridge strip the key, because the renderer
+  saves settings by sending back the whole object it last read and would
+  otherwise restore an older dismissal. host-core validates it as `null` or a
+  1–128 character string; writes are serialized so a clear cannot land before
+  the dismissal it clears.
+- In-app delivery cancels an active download of the dismissed version and
+  turns off download and install-on-quit for it. electron-updater emits
+  `update-available` before it reads `autoDownload`, so a rediscovered
+  dismissed version is not fetched again; `update-downloaded` is emitted before
+  the file is handed to the platform installer, so a download that finishes
+  after the dismissal is not installed. An update Squirrel.Mac has already
+  received cannot be withdrawn and is applied by the system on the next launch.
+- Scheduled checks keep running and honour the dismissal. A newer version
+  clears it. Unlike upstream, an explicit Check for updates also clears it:
+  this product's Settings → Info row offers no Download action, so a dismissal
+  that survived explicit checks would leave no way to install that version
+  until a newer one shipped.
+- The stored value is read before the first check; a read that fails while the
+  host is starting is retried at the next check and does not delay it.

@@ -70,6 +70,12 @@ export type UpdateState = {
   error?: string;
   /** True when the transition came from a user-initiated check. */
   manual?: boolean;
+  /**
+   * True when the user dismissed the notice for `availableVersion`. Main keeps
+   * it across restarts and clears it when a newer version is discovered or the
+   * user checks for updates explicitly (ADR 0022).
+   */
+  dismissed?: boolean;
   /** Release page to link from the update surface; absent without a channel. */
   releasesUrl?: string;
 };

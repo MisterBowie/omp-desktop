@@ -54,6 +54,7 @@ test("update IPC channels are declared and whitelisted for the preload bridge", 
     "updatesDownload",
     "updatesInstall",
     "updatesOpenReleases",
+    "updatesDismiss",
     "updatesState",
   ]) {
     assert.match(protocolSource, new RegExp(`${channel}:`), channel);

@@ -710,6 +710,21 @@ fn validate_settings_value(value: &Value) -> Result<(), JsonRpcError> {
             return Err(rpc_err(1002, message, "INVALID_PARAMS"));
         }
     }
+    // Main owns this key: the version whose update notice the user dismissed,
+    // or null once a newer version or an explicit check clears it (ADR 0022).
+    if let Some(version) = object.get("updateDismissedVersion") {
+        match version {
+            Value::Null => {}
+            Value::String(version) if !version.trim().is_empty() && version.len() <= 128 => {}
+            _ => {
+                return Err(rpc_err(
+                    1002,
+                    "updateDismissedVersion must be null or a version of 1 to 128 characters",
+                    "INVALID_PARAMS",
+                ));
+            }
+        }
+    }
     if let Some(infinite_retry) = object.get("infiniteProviderRetry") {
         if !infinite_retry.is_boolean() {
             return Err(rpc_err(
@@ -9064,6 +9079,39 @@ mod tests {
         }
         let st = state.lock().await;
         assert_eq!(st.plugins.locale(), "en-US");
+    }
+}
+
+#[cfg(test)]
+mod update_dismissal_settings_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_a_dismissed_version_or_its_clearing() {
+        for value in [
+            json!({"updateDismissedVersion": "0.1.9"}),
+            json!({"updateDismissedVersion": null}),
+        ] {
+            assert!(validate_settings_value(&value).is_ok(), "{value}");
+        }
+        for value in [
+            json!({"updateDismissedVersion": ""}),
+            json!({"updateDismissedVersion": "  "}),
+            json!({"updateDismissedVersion": 12}),
+            json!({"updateDismissedVersion": true}),
+            json!({"updateDismissedVersion": "x".repeat(129)}),
+        ] {
+            assert!(validate_settings_value(&value).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn a_partial_write_keeps_every_other_setting() {
+        let stored = json!({"theme": "light", "enterToSend": false});
+        let merged = merge_settings_value(Some(stored), json!({"updateDismissedVersion": "0.1.9"}));
+        assert_eq!(merged["theme"], "light");
+        assert_eq!(merged["enterToSend"], false);
+        assert_eq!(merged["updateDismissedVersion"], "0.1.9");
     }
 }
 

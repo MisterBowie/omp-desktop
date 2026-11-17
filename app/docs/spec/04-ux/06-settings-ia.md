@@ -666,7 +666,9 @@ system while preserving their different data ownership:
   prefills app version, OS, and environment from Main-owned version info, and
   never accepts a renderer-supplied destination (D313 / ADR 0157)
 - Updates row with the current delivery state and one applicable action:
-  Check for updates, View release, or Restart to update
+  Check for updates, View release, or Restart to update. A version whose
+  notice was dismissed still shows here as available; Check for updates lifts
+  that dismissal (D606)
 - **Developer** card:
   - developer mode is off unless the optional persisted
     `AppSettings.developerMode` value is `true`

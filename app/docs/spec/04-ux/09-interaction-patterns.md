@@ -584,8 +584,13 @@ may be retained while exactly one workspace supplies the visible shell context.
   of the bottom composer at every supported window size and draft height. The
   notice uses a stable icon/title/message hierarchy, shows determinate download
   progress when available, and keeps the relevant action inside the same
-  surface. Dismissal suppresses the current version-and-status stage; a later
-  stage such as `downloaded` appears again.
+  surface. Dismissal applies to the available version across every later stage
+  and across restarts (D606): Main records it, cancels an in-app download of
+  that version, and keeps it from installing on quit. Scheduled checks keep
+  running without reviving it; discovering a newer version clears it, and so
+  does an explicit Check for updates, because the user is asking for the
+  update. On macOS an update already handed to Squirrel when the notice is
+  dismissed is still applied by the system on the next launch.
 - When Main attaches localized product notes for the discovered version
   (`UpdateState.releaseNotes`, D164), the notice and Settings → Info Updates
   row show a compact "What's new" list under the status message. Notes come

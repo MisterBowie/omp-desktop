@@ -1,5 +1,6 @@
 import { IPC } from "@pi-desktop/shared";
 import { testNetworkProxy } from "../network-proxy";
+import { withoutMainOwnedUpdateSettings } from "../update-dismissal";
 import type { AgentSidecar } from "../agent-sidecar";
 import type { HostProcess } from "../host-process";
 import type { IpcRegistrar } from "./types";
@@ -54,7 +55,9 @@ export function registerSettingsIpc({
   handle(IPC.invoke.settingsGet, async () => {
     if (!host) throw new Error("host unavailable");
     const settings = await host.call("settings.get");
-    return normalizeSettings(settings);
+    // Main owns the update-dismissal key; the renderer never holds a copy it
+    // could later write back stale.
+    return normalizeSettings(withoutMainOwnedUpdateSettings(settings));
   });
 
   handle(IPC.invoke.networkProxyTest, async (settings: unknown) => {
@@ -63,7 +66,9 @@ export function registerSettingsIpc({
 
   handle(IPC.invoke.settingsSet, async (settings: unknown) => {
     if (!host) throw new Error("host unavailable");
-    const validatedSettings = validateSettingsWrite(settings);
+    const validatedSettings = withoutMainOwnedUpdateSettings(
+      validateSettingsWrite(settings),
+    );
     const result = await host.call("settings.set", validatedSettings);
     await applyNetworkProxyFromAppSettings(validatedSettings);
     if (sidecar) {

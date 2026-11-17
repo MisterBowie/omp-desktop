@@ -9405,13 +9405,43 @@ This test plan spec is accepted when:
   draft grows, and it does not cover an open work panel.
 - Expect a stable update icon/title/message hierarchy, determinate progress for
   `downloading`, the applicable View release or Restart to update action, and a
-  24px dismiss control with an accessible name. Dismissing one status stage
-  does not suppress a later stage for the same version.
+  24px dismiss control with an accessible name. Dismissing the notice keeps it
+  closed for that version through its later stages and across restarts (D606,
+  E2E-UPDATE-dismissed-version-stays-quiet).
 - When the fixture includes `releaseNotes`, expect a "What's new" section under
   the status message on both the banner and Settings → Info Updates row, using
   the product UI locale (EN or zh-CN). A fixture without notes omits the
   section. Switching language re-resolves the same version's notes without a
   new check.
+
+### E2E-UPDATE-dismissed-version-stays-quiet: A dismissed update stays dismissed
+
+- **Preconditions**: A packaged build with a fixture feed offering `0.1.1`,
+  once on an in-app install (Windows NSIS, Linux AppImage, or signed macOS) and
+  once on a notify-and-link install.
+- **Steps**: 1) On the in-app install, let the download start and close the
+  notice while it is downloading. 2) Change any setting, quit, and relaunch;
+  wait for the scheduled check. 3) Open Settings → Info and press Check for
+  updates. 4) Publish `0.1.2` and wait for a check. 5) Repeat steps 1–2 and 4 on
+  the notify-and-link install.
+- **Expected**: Closing the notice stops the transfer at once; the app does
+  not install `0.1.1` when it quits. After the settings change and the restart
+  the notice stays closed and `0.1.1` is not downloaded again, while Settings →
+  Info still lists it as available. Check for updates downloads `0.1.1` and
+  shows the notice again. `0.1.2` clears the dismissal and is delivered as
+  usual. On the notify-and-link install the closed notice stays closed across
+  the restart and returns for `0.1.2`. On macOS, an update the system already
+  received before the notice was closed is applied on the next launch.
+- **Specs linked**: `04-ux/09-interaction-patterns.md` (update notice),
+  `04-ux/06-settings-ia.md` (Info), ADR 0022, D606
+- **Acceptance**: Quality (settings interaction and release safety)
+- **Milestone**: Maintenance
+- **Status**: Controller policy covered by `updater-controller.test.mjs`
+  (cancellation, no install on quit, restart, newer version, explicit check,
+  ordered writes); Main ownership of the stored key by `update-dismissal.test.mjs`;
+  the notice by `update-banner-dismiss.test.mjs`. The packaged installer journey
+  is Draft (needs a signed build and a fixture feed). Ported from upstream
+  PI-Desktop 1f51acd6 (#1317) and e356fb34.
 
 ### US-UI-67 Distinct sidebar task status indicators (D135)
 - In light and dark themes, keep session B selected while session A progresses

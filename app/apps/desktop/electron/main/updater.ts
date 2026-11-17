@@ -16,7 +16,7 @@
 import { app, shell } from "electron";
 import { spawnSync } from "node:child_process";
 import electronUpdaterPkg from "electron-updater";
-import type { UpdateInfo, ProgressInfo } from "electron-updater";
+import type { UpdateCheckResult, UpdateInfo, ProgressInfo } from "electron-updater";
 import {
   formatChangelogNotes,
   IPC,
@@ -59,6 +59,10 @@ export type UpdaterOptions = {
    * Called when attaching notes to update state; defaults to English.
    */
   getLocale?: () => string | null | undefined;
+  /** Reads the version whose update notice the user dismissed (ADR 0022). */
+  readDismissedVersion?: () => Promise<string | null>;
+  /** Records a dismissal; null clears it. */
+  persistDismissedVersion?: (version: string | null) => Promise<void>;
   /** Overrides for tests. */
   platform?: NodeJS.Platform;
   isPackaged?: boolean;
@@ -100,7 +104,20 @@ export class AppUpdaterController {
   private readonly logger: Logger;
   private readonly send: (channel: string, payload: unknown) => void;
   private readonly getLocale: () => string | null | undefined;
+  private readonly readDismissedVersion?: () => Promise<string | null>;
+  private readonly persistDismissedVersion?: (version: string | null) => Promise<void>;
   private state: UpdateState;
+  /** Version whose notice the user dismissed; null when none applies. */
+  private dismissedVersion: string | null = null;
+  /** The stored dismissal is read once; a failed read is retried next check. */
+  private dismissalLoad: Promise<void> | null = null;
+  private dismissalLoaded = false;
+  /** Set once this session decided, so a late read cannot undo the decision. */
+  private dismissalDecided = false;
+  /** Writes run in order, so a clear can never land before what it clears. */
+  private dismissalWrites: Promise<void> = Promise.resolve();
+  /** The automatic download in flight, so a dismissal can stop it. */
+  private activeDownload: { version: string; cancel: () => void } | null = null;
   private manualRequested = false;
   private initialTimer: NodeJS.Timeout | null = null;
   private intervalTimer: NodeJS.Timeout | null = null;
@@ -118,6 +135,8 @@ export class AppUpdaterController {
     this.logger = options.logger;
     this.send = options.send;
     this.getLocale = options.getLocale ?? (() => "en");
+    this.readDismissedVersion = options.readDismissedVersion;
+    this.persistDismissedVersion = options.persistDismissedVersion;
     const platform = options.platform ?? process.platform;
     const packaged = options.isPackaged ?? app.isPackaged;
     const mode = resolveUpdateMode(
@@ -180,11 +199,23 @@ export class AppUpdaterController {
       this.setState({ status: "checking", error: undefined });
     });
     autoUpdater.on("update-available", (info: UpdateInfo) => {
+      // A newly discovered version supersedes any earlier dismissal.
+      if (this.dismissedVersion !== null && this.dismissedVersion !== info.version) {
+        this.dismissedVersion = null;
+        void this.persistDismissal(null);
+      }
+      const dismissed = this.isDismissed(info.version);
+      const automatic = this.state.mode === "in-app" && !dismissed;
+      // electron-updater reads autoDownload right after emitting this event,
+      // so a dismissed version is never fetched again.
+      autoUpdater.autoDownload = automatic;
+      autoUpdater.autoInstallOnAppQuit = automatic;
       this.setState({
-        status: this.state.mode === "in-app" ? "downloading" : "available",
+        status: automatic ? "downloading" : "available",
         availableVersion: info.version,
         releaseNotes: this.notesFor(info.version),
-        progressPercent: this.state.mode === "in-app" ? 0 : undefined,
+        progressPercent: automatic ? 0 : undefined,
+        dismissed,
       });
     });
     autoUpdater.on("update-not-available", () => {
@@ -193,9 +224,12 @@ export class AppUpdaterController {
         availableVersion: undefined,
         releaseNotes: undefined,
         progressPercent: undefined,
+        dismissed: undefined,
       });
     });
     autoUpdater.on("download-progress", (progress: ProgressInfo) => {
+      // A transfer still winding down after a dismissal reports nothing.
+      if (this.isDismissed(this.state.availableVersion)) return;
       this.setState({
         status: "downloading",
         // Preserve notes already attached when discovery advanced to download.
@@ -205,12 +239,31 @@ export class AppUpdaterController {
       });
     });
     autoUpdater.on("update-downloaded", (info: UpdateInfo) => {
+      this.activeDownload = null;
+      if (this.isDismissed(info.version)) {
+        // Emitted before electron-updater hands the file to the platform
+        // installer (Squirrel.Mac included), so this keeps it from installing.
+        autoUpdater.autoInstallOnAppQuit = false;
+        this.setState({
+          status: "available",
+          availableVersion: info.version,
+          releaseNotes: this.notesFor(info.version),
+          progressPercent: undefined,
+          dismissed: true,
+        });
+        return;
+      }
       this.setState({
         status: "downloaded",
         availableVersion: info.version,
         releaseNotes: this.notesFor(info.version),
         progressPercent: 100,
       });
+    });
+    autoUpdater.on("update-cancelled", (info: UpdateInfo) => {
+      if (this.activeDownload?.version === info.version) this.activeDownload = null;
+      if (!this.isDismissed(info.version)) return;
+      this.setState({ status: "available", progressPercent: undefined, dismissed: true });
     });
     autoUpdater.on("error", (error: Error) => {
       // Auto checks fail quietly (offline, private repo, rate limits);
@@ -226,6 +279,101 @@ export class AppUpdaterController {
   }
 
   getState(): UpdateState {
+    return this.state;
+  }
+
+  private isDismissed(version: string | undefined): boolean {
+    return version !== undefined && version === this.dismissedVersion;
+  }
+
+  /** Read the stored dismissal before a check can act on a discovered version. */
+  private loadDismissal(): Promise<void> {
+    if (!this.readDismissedVersion || this.dismissalLoaded) return Promise.resolve();
+    if (this.dismissalLoad) return this.dismissalLoad;
+    const read = this.readDismissedVersion;
+    this.dismissalLoad = read().then(
+      (version) => {
+        this.dismissalLoaded = true;
+        if (!this.dismissalDecided) this.dismissedVersion = version;
+      },
+      (error: unknown) => {
+        // The host may still be starting; the next check reads again.
+        this.dismissalLoad = null;
+        this.logger.app("updater", "warn", "update dismissal read failed", {
+          data: { detail: String(error) },
+        });
+      },
+    );
+    return this.dismissalLoad;
+  }
+
+  private persistDismissal(version: string | null): Promise<void> {
+    const persist = this.persistDismissedVersion;
+    if (!persist) return Promise.resolve();
+    this.dismissalWrites = this.dismissalWrites
+      .then(() => persist(version))
+      .catch((error: unknown) => {
+        this.logger.app("updater", "warn", "update dismissal write failed", {
+          data: { detail: String(error), version },
+        });
+      });
+    return this.dismissalWrites;
+  }
+
+  /**
+   * Lift a dismissal. When the stored value was never read, it is cleared too,
+   * so an explicit request cannot be overruled by a dismissal read later.
+   */
+  private clearDismissal(): void {
+    this.dismissalDecided = true;
+    const stored = this.dismissedVersion !== null || !this.dismissalLoaded;
+    this.dismissedVersion = null;
+    if (stored) void this.persistDismissal(null);
+  }
+
+  private cancelActiveDownload(version: string): void {
+    if (this.activeDownload?.version !== version) return;
+    const { cancel } = this.activeDownload;
+    this.activeDownload = null;
+    cancel();
+  }
+
+  /** Keep a handle on the automatic download electron-updater just started. */
+  private trackDownload(result: UpdateCheckResult | null | undefined): void {
+    const token = result?.cancellationToken;
+    const download = result?.downloadPromise;
+    const version = result?.updateInfo?.version;
+    if (!token || !download || !version) return;
+    this.activeDownload = { version, cancel: () => token.cancel() };
+    // Failures reach the state through the `error` event and a cancellation
+    // through `update-cancelled`; the promise is only a handle.
+    void download.catch(() => undefined);
+    if (this.isDismissed(version)) this.cancelActiveDownload(version);
+  }
+
+  /**
+   * Stop the notice for the available version until a newer one is found or
+   * the user checks explicitly. An in-app download of it is cancelled and it
+   * is not installed on quit (ADR 0022).
+   */
+  async dismiss(): Promise<UpdateState> {
+    const version = this.state.availableVersion;
+    if (!version) return this.state;
+    this.dismissedVersion = version;
+    this.dismissalDecided = true;
+    if (this.state.mode === "in-app") {
+      autoUpdater.autoDownload = false;
+      autoUpdater.autoInstallOnAppQuit = false;
+    }
+    const delivering =
+      this.state.status === "downloading" || this.state.status === "downloaded";
+    this.setState({
+      status: delivering ? "available" : this.state.status,
+      progressPercent: undefined,
+      dismissed: true,
+    });
+    this.cancelActiveDownload(version);
+    await this.persistDismissal(version);
     return this.state;
   }
 
@@ -246,13 +394,18 @@ export class AppUpdaterController {
     if (this.state.mode === "disabled") {
       throw new Error("updates are disabled in development builds");
     }
-    if (
+    const busy = () =>
       this.state.status === "checking" ||
       this.state.status === "downloading" ||
-      this.state.status === "downloaded"
-    ) {
-      return this.state;
-    }
+      this.state.status === "downloaded";
+    if (busy()) return this.state;
+    // A dismissed version must not download again after a restart, so the
+    // stored dismissal is known before the feed names a version.
+    await this.loadDismissal();
+    if (busy()) return this.state;
+    // An explicit check asks for the update, so it lifts a dismissal; the
+    // scheduled checks keep honouring it.
+    if (options.manual) this.clearDismissal();
     this.manualRequested = Boolean(options.manual);
     const timeoutMs = this.manualRequested
       ? MANUAL_CHECK_TIMEOUT_MS
@@ -261,11 +414,12 @@ export class AppUpdaterController {
       // Fire-and-forget relative to boot: callers must not await this from the
       // first-window path. The race only bounds *our* wait; electron-updater
       // may still finish later and emit available/up-to-date.
-      await raceWithTimeout(
-        autoUpdater.checkForUpdates(),
-        timeoutMs,
-        "update check",
+      const pending = autoUpdater.checkForUpdates();
+      void pending.then(
+        (result) => this.trackDownload(result),
+        () => undefined,
       );
+      await raceWithTimeout(pending, timeoutMs, "update check");
     } catch (error) {
       const timedOut =
         (error as { code?: unknown } | null)?.code === UPDATE_CHECK_TIMEOUT_CODE;
@@ -298,6 +452,12 @@ export class AppUpdaterController {
     }
     if (this.state.status === "downloading" || this.state.status === "downloaded") {
       return this.state;
+    }
+    // Asking for the download is changing one's mind about a dismissal.
+    if (this.isDismissed(this.state.availableVersion)) {
+      this.clearDismissal();
+      autoUpdater.autoInstallOnAppQuit = true;
+      this.setState({ dismissed: false });
     }
     await autoUpdater.downloadUpdate();
     return this.state;
