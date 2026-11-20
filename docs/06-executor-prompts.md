@@ -145,6 +145,29 @@ Paseo 源码已克隆在 /tmp/paseo-ref-r30（paseo、relay 两个目录），�
 和 HANDOFF.md。不得把未运行的测试写成通过。不要提交、推送或修改上游子模块。
 ```
 
+## 手机远程 MR1：协议与安全规范（R30）
+
+```text
+请在 worktree .worktrees/mobile-remote-mr1（分支 codex/mobile-remote-mr1）执行 R30 的 MR1。
+不要切换到其他分支，不要在根目录检出或 main 上工作。
+
+先阅读 AGENTS.md、HANDOFF.md、docs/00-scope-and-decisions.md、
+docs/08-mobile-remote-plan.md（重点第 5、10 节）、
+docs/validation/Mobile-remote-MR0-20261121.md、
+app/docs/adr/0334-mobile-remote-through-blind-relay.md、ADR 0205、
+app/docs/spec/03-runtime/19-remote-agent-control-protocol.md、
+app/docs/spec/05-security/02-remote-control-security.md，
+以及 app/AGENTS.md、app/docs/spec/NAV.md 和 06-delivery 下的工作流、E2E 计划、变更清单。
+
+按规划第 10 节写规范、修订安全规范、威胁模型、ADR 修订说明和 E2E 场景清单。
+只改文档，不改产品代码，不建中继分支，不提交、推送，不启动其他代理，
+不调用付费模型。规范和 ADR 用英文，规范按 check-locales 要求提供中文对照。
+Paseo 参考源码在 /tmp/paseo-ref-r30，只读。
+
+验收：pnpm docs:check 与 git diff --check 通过；结果写入
+docs/validation/Mobile-remote-MR1-<日期>.md；更新看板 R30 和 HANDOFF.md。
+```
+
 ## 每轮结束时要求模型回答
 
 ```text

@@ -10,6 +10,9 @@
   for desktop sessions, the way Paseo's app is; it never calls a model or runs
   an agent. The project builds its own protocol, relay and app (approach A)
   rather than adopting OMP Collab.
+- User decisions on 2026-11-21, after MR0: the relay is a small fork of
+  Paseo's Elixir relay v2; the first phone version can approve and reject
+  plans.
 - Amends: ADR 0205 decisions 5 and 6, and D385 as restated in
   `05-security/02-remote-control-security.md` §3.1 and §8.
 - Related: ADR 0004, ADR 0205 (D373 / D374 / D375 / D385), ADR 0285, ADR 0286,
@@ -100,9 +103,11 @@ a network client; this product is not.
    0205 Gateway: it holds no route context, authorizes no session operation,
    and cannot read or forge a RACP frame. It sees only route ids, peer
    addresses, timing and frame sizes. The official relays and a self-hosted
-   relay run the same open-source program and container image. Whether that
-   program is `paseo-relay` used unmodified, a fork, or a compatible
-   implementation is decided from the MR0 evaluation.
+   relay run the same open-source program and container image: a small fork
+   of the Elixir `paseo-relay` v2 (Apache-2.0) that keeps its control and
+   per-connection data sockets and adds anonymous per-installation
+   credentials, admission, and connection and byte quotas. The fork keeps
+   the Apache-2.0 license and marks modified files.
 
 3. **End-to-end encryption follows Paseo's construction.** Each connection
    runs `Noise_NK_25519_ChaChaPoly_SHA256` inside the relay connection, keyed
@@ -135,8 +140,9 @@ a network client; this product is not.
 6. **The phone controls and displays; it does not reach parity.** The first
    version covers the session list, the live and historical transcript with
    tool and subagent detail, sending and steering a prompt, stopping a turn,
-   tool approvals, ask-card answers, and asking the desktop to switch the
-   model or mode of a session. Models always run on the desktop. Settings,
+   tool approvals, ask-card answers, approving or rejecting a plan (with any
+   permission mode it selects bounded by the ceiling of decision 7), and
+   asking the desktop to switch the model or mode of a session. Models always run on the desktop. Settings,
    provider and secret management, plugins and marketplace, memory, skills,
    desktop-local OS actions, and plugin panels stay on the desktop. Further
    features are added one RACP operation at a time, each with an explicit role
@@ -270,7 +276,7 @@ workspace root.
    modification notices. Interoperability, deployment and capacity have yet
    to be tested.
 
-The ADR remains proposed. User review of the first-version scope and relay
-choice precedes MR1. MR1 defines encrypted device authentication, quota
-identity, approval and recovery semantics, the permission ceiling and their
-threat model.
+The ADR remains proposed. On 2026-11-21 the user reviewed MR0, chose the
+Elixir relay fork and added plan approval to the first version. MR1 defines
+encrypted device authentication, quota identity, approval and recovery
+semantics, the permission ceiling and their threat model.
