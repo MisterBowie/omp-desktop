@@ -20,7 +20,7 @@
 | 事实 | 命令或位置 | 结果 |
 | --- | --- | --- |
 | RACP 操作数 | 统计 `app/packages/shared/src/racp.ts` 中 `RACP_OPERATIONS` 的键 | 40 |
-| 桌面 IPC 通道数 | 统计 `app/packages/shared/src/protocol.ts` 中 `IPC.invoke` 与 `IPC.event` 的键 | 240 + 24 = 264 |
+| 桌面 IPC 通道数 | 统计 `app/packages/shared/src/protocol.ts` 中 `IPC.invoke` 与 `IPC.event` 的键 | 当时按源码行计为 240 + 24 = 264，漏了一个调用。2026-11-21 MR0 用 `Object.keys` 读取构建产物得 241 + 24 = 265，以此为准 |
 | 渲染层直接使用桌面 API 的文件 | `grep -rlE "window\.piDesktop\|lib/api['\"]" app/apps/desktop/src` | 82（其中 77 个导入 `lib/api`，9 个使用 `window.piDesktop`，有重叠） |
 | OMP 会话经 `agent-host` 排队与结束 | `app/apps/desktop/electron/main/bootstrap/omp-sessions.ts:83`、`:91` | 是 |
 | `agent-host` 审批恢复读取 host-core 待审批表 | `agent-host-bridge.ts:234`（`listPendingToolRequests`） | 是。OMP 审批是否在这张表里**未验证**，列为 MR0 实测项 |

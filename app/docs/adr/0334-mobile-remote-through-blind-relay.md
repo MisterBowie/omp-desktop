@@ -80,7 +80,7 @@ Two existing systems were reviewed on 2026-11-20:
   forwards to every full-link guest, first answer wins. The production relay
   is not distributed for self-hosting.
 
-The desktop window talks to Electron Main over 264 IPC channels (240 invoke,
+The desktop window talks to Electron Main over 265 IPC channels (241 invoke,
 24 event; `IPC` in `packages/shared/src/protocol.ts`), not over a network
 protocol. A phone feature therefore exists only once a RACP operation backs
 it. Paseo reaches phone parity cheaply because its desktop window is already
@@ -219,15 +219,58 @@ a network client; this product is not.
 
 ## Open evidence before acceptance
 
-Collected in MR0 (`docs/08-mobile-remote-plan.md` in the workspace root):
+MR0 ran the packaged OMP fork against a local scripted model on 2026-11-20
+and 2026-11-21. The client used the production RACP protocol over an
+in-memory transport. The five findings and their limits are recorded in the
+MR0 validation report, `docs/validation/Mobile-remote-MR0-20261121.md` in the
+workspace root.
 
-- Whether OMP tool approvals reach the host-core pending permission table
-  that `listPendingToolRequests` reads, or only the OMP-specific path behind
-  `ompResurfaceOpenRequests` (R20). Remote approval of OMP tools depends on
-  the answer.
-- Whether the `agent-host` event log replays OMP structured events (tool
-  details, subagents, ask cards) without loss after a disconnect.
-- Which first-version features the 40 RACP operations already back, and
-  which renderer components the phone can reuse.
-- Whether `paseo-relay` can carry this design unmodified, and what its
-  license and operation require.
+1. **Tool approvals.** Both the desktop gate's descriptor-bearing select and
+   OMP's native Approve/Deny select accepted `allow-once` and `deny` through
+   `ApprovalPort.resolveTool → toolResolvePermission`. The file appeared only
+   after an allow. OMP owns the pending frame. Host-core returned zero pending
+   requests at each decision. R20 can re-emit the same open ID into a fresh
+   Agent Host broker. A desktop-first answer left the remote card pending
+   until the broker reported it as canceled at turn end. The contract needs
+   a session-scoped open-request snapshot, an authoritative deadline and one
+   terminal outcome for both clients.
+2. **Replay and recovery.** In nine disconnects, all 137 retained envelopes
+   after the last acknowledged cursor matched the continuously connected
+   client's envelopes in order and payload. These included final tool results,
+   child ownership and ask-card events. Another 77 activity, progress and
+   delta events were live-only. Native child history required a separate
+   desktop read. The pending plan traveled over `plansChanged` and was absent
+   from RACP approvals. RACP history was empty where OMP yielded five to eight
+   messages. New epochs require resynchronization against native history,
+   open requests and pending plans.
+3. **Operation coverage.** The current tree has 40 RACP operations, 241
+   desktop IPC invokes and 24 IPC events. Session summaries, text turns,
+   stopping, answering cards and requesting session configuration have
+   existing handlers. The desktop needs a scoped RACP binding, native
+   history paging, child reads, direct steering of a specified running turn,
+   and a read-only view of the current and selectable model bindings.
+   Paired devices are exempt from the default remote ceiling and the OMP
+   prompt path drops a narrower per-turn override. The desktop must enforce
+   the effective ceiling at the tool gate across queued and steered work,
+   configuration changes and any plan approval that selects a permission mode.
+4. **Renderer reuse.** The ask form and the prop-driven text editor have the
+   smallest UI dependencies. Transcript and tool views depend on the desktop
+   store, workspace paths and work panels. The approval card assumes three
+   decisions and a local timeout. The full composer also calls the preload
+   for file selection, drops and clipboard handling. Reuse presentation and
+   draft logic behind session-scoped data and action callbacks. Mobile
+   layout, input methods and device behavior still require testing.
+5. **Relay choice.** Source review found that the pinned Elixir v2 control
+   and per-connection data sockets can carry protected RACP records unchanged.
+   Its node capacity and backpressure controls do not implement anonymous
+   per-installation quotas. MR0 recommends a small Elixir fork with admission
+   and byte accounting in the shared self-hostable image. The TypeScript
+   endpoint package supplies the protected Noise channel and test vectors.
+   Redistribution requires the Apache-2.0 license, applicable notices and
+   modification notices. Interoperability, deployment and capacity have yet
+   to be tested.
+
+The ADR remains proposed. User review of the first-version scope and relay
+choice precedes MR1. MR1 defines encrypted device authentication, quota
+identity, approval and recovery semantics, the permission ceiling and their
+threat model.

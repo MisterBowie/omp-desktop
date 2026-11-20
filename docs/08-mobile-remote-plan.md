@@ -26,7 +26,7 @@
 | `agent-host` 负责排队、审批、带游标的事件日志；桌面通过 IPC 处理函数驱动它，OMP 会话的排队与结束已经过它 | `app/apps/desktop/electron/main/agent-host-bridge.ts`、`bootstrap/omp-sessions.ts:83` |
 | `racp` 的服务端和客户端可替换传输层；设备令牌只存 SHA-256；一次性配对码经 `connection/pair` 换设备令牌 | `app/packages/racp/src/auth.ts`，ADR 0285 第 1、3 条 |
 | RACP 定义 40 个操作 | `app/packages/shared/src/racp.ts:522` |
-| 桌面窗口与主进程之间是 264 个 IPC 通道（240 个调用、24 个事件），不是网络协议 | `app/packages/shared/src/protocol.ts:59` |
+| 桌面窗口与主进程之间是 265 个 IPC 通道（241 个调用、24 个事件），不是网络协议（2026-11-21 更正，原记 240 个调用） | `app/packages/shared/src/protocol.ts:59` |
 | 渲染层有 82 个文件直接使用桌面 API（`lib/api` 或 `window.piDesktop`） | `app/apps/desktop/src` |
 | 桌面的工具审批走 OMP 的 `select`/`confirm` 扩展弹窗，靠描述符区分 | `app/packages/omp-runtime/src/session/approval-protocol.ts` |
 | 现有远程设计方向相反（桌面经 SSH 连远端 `pi-host`），`pi-host` 产品入口已关闭 | ADR 0286、ADR 0331 |
