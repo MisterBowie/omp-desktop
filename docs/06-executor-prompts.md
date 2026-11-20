@@ -117,6 +117,34 @@ host_tool_*、子代理、会话恢复和配置发现入口。
 不自动发布。更新打包验证记录、看板及交接。
 ```
 
+## 手机远程 MR0：实测与评估（R30）
+
+```text
+请在 worktree .worktrees/mobile-remote-mr0（分支 codex/mobile-remote-mr0）执行 R30 的 MR0。
+不要切换到其他分支，不要在根目录检出或 main 上工作。
+
+先阅读 AGENTS.md、HANDOFF.md、docs/00-scope-and-decisions.md、
+docs/08-mobile-remote-plan.md（重点第 5、9 节）、
+app/docs/adr/0334-mobile-remote-through-blind-relay.md，
+以及 app/AGENTS.md 和要读的源码所在目录的 AGENTS.md。
+使用 nvm use 24（非交互 shell 先加载 $HOME/.nvm/nvm.sh），不要改全局默认版本。
+
+按规划第 9 节完成 5 项：OMP 审批能否远程处理、OMP 事件能否补发、RACP 覆盖、
+渲染组件复用、paseo-relay 评估。第 1、2 项必须用真实 OMP 运行时和本地脚本化模型
+实测，参照现有真实运行时 e2e 的做法；worktree 中子模块缺依赖时，按
+docs/07-environment-and-upstream.md 和已有证据（如 R21、R27）的处理方式准备，并记录。
+不调用真实付费模型，不部署任何服务，不改产品行为。实验需要的临时脚本放在
+worktree 内并在证据中说明；只有能长期保留的测试才加入仓库。
+
+Paseo 源码已克隆在 /tmp/paseo-ref-r30（paseo、relay 两个目录），只读，不要在其中
+安装依赖或运行脚本。
+
+结果写入 docs/validation/Mobile-remote-MR0-<日期>.md：每项写结论、证据（命令、
+退出码、运行时版本、关键输出）和未验证部分。用这些结论更新 ADR 0334 的
+“Open evidence before acceptance”一节（英文），更新 docs/04-task-board.md 的 R30
+和 HANDOFF.md。不得把未运行的测试写成通过。不要提交、推送或修改上游子模块。
+```
+
 ## 每轮结束时要求模型回答
 
 ```text

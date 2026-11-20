@@ -31,11 +31,25 @@ R17–R22 与 0.1.7 版本面（`codex/release-017`）已随 0.1.7 发布并入 
 - R27 `codex/upstream-p1-port`（`.worktrees/upstream-p1-port`）：用户 2026-11-14 要求对比 PI-Desktop 上游并直接完成推荐项。已移植 22 个提交并验证（[证据](docs/validation/Upstream-PI-Desktop-port-20261116.md)），用户 2026-11-16 决定并入，已快进并入本地 `main`（未推送）。未移植 7 项：最近使用的模型、更新提示可关闭、无密钥自定义端点需要用户决定；公式按 TeX 复制、`path:line` 跳行需单独任务；两项芯片换行在本仓库不适用。
 - R28 `codex/file-line-jump`（`.worktrees/file-line-jump`）：用户 2026-11-16 要求补上 R27 未移植的 `path:line` 跳到指定行。已实现并验证（[证据](docs/validation/File-ref-line-jump-20261116.md)），用户 2026-11-16 决定并入并推送，已快进并入 `main` 并推送（`1907fc0b`）。
 - R29 `codex/update-dismiss`（`.worktrees/update-dismiss`）：用户 2026-11-16 选择先做 R27 列出的“更新提示可关闭”。已实现并验证（[证据](docs/validation/Update-dismiss-20261117.md)），未并入 `main`。与上游的差异：显式检查更新会清除关闭记录（本仓库设置页没有下载按钮）；macOS 上已交给 Squirrel 的更新无法撤回。
+- R30 手机远程控制：用户 2026-11-19 要求增加，2026-11-20 选定方案 A。规划在 `codex/mobile-remote-plan`（`.worktrees/mobile-remote-plan`）上提交，只改文档：[规划](docs/08-mobile-remote-plan.md)、[ADR 0334](app/docs/adr/0334-mobile-remote-through-blind-relay.md)（Proposed）、范围文档与 R12 修订（[证据](docs/validation/Mobile-remote-plan-20261119.md)）。MR0（实测与评估）交给 Codex `gpt-6.2-astra`，在 `codex/mobile-remote-mr0`（`.worktrees/mobile-remote-mr0`）上执行，结果待复审。
 
 发版方式：正式版按 `v<版本>` 发布并推送更新源；同版本修订按 `0.1.4+<名称>.<完整源码 SHA>` 发布，原稳定标签与
 资产保持不变，已安装用户需手动覆盖。固定 `release-check-*` 远端候选整轮通过、用户本地测试确认后才由
 `publish-*` 控制标签晋升原始制品。
 2026-10-22 修复分支的原始过程记录见 [docs/history/fix-branch-notes-20261022.md](docs/history/fix-branch-notes-20261022.md)。
+
+## 2026-11-20 用户决定
+
+1. 手机和 Paseo 一样只做远程控制和显示，不在手机上调用模型。
+2. 采用方案 A（自建协议、中继和 App），不采用 OMP Collab。
+3. 规划由规划模型写，各阶段交给 Codex `gpt-6.2-astra` 执行，每个阶段新建分支。
+
+## 2026-11-19 用户决定
+
+1. 增加手机远程控制，所有用户开箱即可使用，也可以自建服务器做中间连接（R30）。
+2. 项目运营官方中继，部署香港/海外节点和中国大陆节点。
+3. 手机客户端用 Capacitor App，功能目标与桌面相同。
+4. R12 保留 `packages/agent-host` 与 `packages/racp`。
 
 ## 2026-11-14 用户决定
 

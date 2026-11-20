@@ -20,6 +20,7 @@ Each ADR includes:
 
 | ID | Title | Status |
 |---|---|---|
+| 0334 | [Mobile remote control through an end-to-end encrypted relay](0334-mobile-remote-through-blind-relay.md) | Proposed |
 | 0333 | [OMP plugin marketplace driven by the runtime's own CLI](0333-omp-plugin-marketplace.md) | Proposed |
 | 0332 | [OMP input attachments and desktop-owned global instructions](0332-omp-input-attachments-and-global-instructions.md) | Accepted |
 | 0331 | [OMP as the only product execution engine](0331-omp-only-product.md) | Accepted |
