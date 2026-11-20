@@ -9,6 +9,9 @@
 英文页面是规范源。本页保留协议字段、方法名、错误码和代码结构，便于
 中文读者检索；实现必须以英文规范中的完整定义为准。
 
+R30 的手机 profile 在 RACP 初始化之前通过加密前导记录认证，限定可用操作，
+并规定 OMP 审批与恢复语义。WS 升级上的 bearer 和 D375 远程订阅期限属于原绑定。[手机经盲中继使用 RACP](/zh-CN/spec/03-runtime/23-mobile-remote-relay)
+
 ## 1. 边界与术语
 
 RACP 控制 Agent Host，不是 Electron IPC、`host.proxy`、Rust host-core

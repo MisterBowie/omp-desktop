@@ -22,6 +22,6 @@
 | [18-line-anchored-edit-contract.md](18-line-anchored-edit-contract.md) | Line-anchored Edit contract |
 | [19-remote-agent-control-protocol.md](19-remote-agent-control-protocol.md) | Remote Agent Control Protocol |
 | [20-speech.md](20-speech.md) | Host speech (ASR/TTS) |
-
-- [Image generation and editing](21-image-generation.md)
-| [22-automatic-memory.md](22-automatic-memory.md) | OMP automatic memory / OMP 自动记忆 |
+| [21-image-generation.md](21-image-generation.md) | Image generation and editing |
+| [22-automatic-memory.md](22-automatic-memory.md) | OMP automatic memory |
+| [23-mobile-remote-relay.md](23-mobile-remote-relay.md) | Mobile RACP, blind relay, pairing and recovery |

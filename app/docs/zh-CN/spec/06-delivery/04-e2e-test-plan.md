@@ -5468,6 +5468,78 @@ eleven-tool-round desktop paths are verified by
   确认来源仍为 Responses 和原别名，副本保存了 Anthropic Messages 与新
   别名。未测试携带凭据的网络发现、外部模型请求及 OpenCode Go UI 分支。
 
+## R30 手机远程控制
+
+下列场景均待实现，按阶段验收。MR2 使用本地候选中继、两个匿名测试安装和可控配额。MR3 加入隔离的桌面数据、真实 OMP、命令行客户端与本地脚本模型。MR4 使用同一环境和内置 Capacitor App。
+以下预期即各场景的验收条件。
+[手机协议](/zh-CN/spec/03-runtime/23-mobile-remote-relay) · [安全规范](/zh-CN/spec/05-security/02-remote-control-security)
+
+### E2E-MOBILE-relay-route-isolation
+
+- **MR2** 登记桌面 A、B。给 A 建立两对手机/桌面数据连接，重连控制连接，再尝试重复编号、用 B 的安装令牌绑定 A，以及缺少 v2 或子协议的升级。
+- **预期** 每对连接只收到自己的字节，控制同步与在线编号一致。拒绝的尝试不长占槽位，也不能替换所有者。
+
+### E2E-MOBILE-relay-quota-accounting
+
+- **MR2** 设定小额槽位与流量窗。让手机等待桌面数据连接，并发申请槽位，双向发送已知长度载荷，再轮换令牌、迁移归属节点并推进时间窗。
+- **预期** 待连接占一个槽位且只释放一次。开销只计一次，超额消息的交付字节为零。重连不能重置计数，另一个安装仍可用，新窗可恢复。
+
+### E2E-MOBILE-relay-content-blindness
+
+- **MR2** 用候选镜像的官方和自建配置双向转发已知受保护记录。查看中继一侧的 WS 载荷，检查边缘、应用与错误日志中的测试标记。
+- **预期** 端点密文字节逐一相等。只看到路由/控制、握手公开字段及计量信息。找不到配对码、设备令牌或 RACP 内容标记，日志无安装 bearer。
+
+### E2E-MOBILE-protected-records
+
+- **MR3** 用固定向量及两个分块边界连接命令行客户端和桌面。更换 prologue、公钥或最低模式，重放整条旧通道，再分别投递标签错误、乱序、反射、残缺或超长记录。
+- **预期** 握手与记录字节符合向量。无效用例关闭连接，不向未验证桌面发凭证，也不向 RACP 递交该记录。重连使用全新通道密钥。
+
+### E2E-MOBILE-pair-and-revoke
+
+- **MR3** 在桌面先拒绝、再同意。并发兑换同一二维码，尝试过期码和错误顺序的认证/初始化。再配第二台设备，首台设备打开两条连接、加入队列后在桌面吊销。
+- **预期** 拒绝时无中继流量，竞态兑换仅成功一次。只有用设备令牌新建的连接可操作。吊销首台后两条连接都关闭、该设备排队工作取消且重连被拒，第二台仍可用。
+
+### E2E-MOBILE-operation-allowlist
+
+- **MR3** 分别使用限范围的 viewer、controller、approver 和二维码 owner。查看模型并切换一个获准绑定。
+  尝试不可用模型、另一会话的子记录/请求、项目登记、文件/diff、终端、附件、写提供商或上限。在工具结果中加入样似操作指令的文字。
+- **预期** 只有目录内具备正确角色与范围的操作成功。客户端看见当前绑定和拒绝原因。不会从载荷产生凭证披露、越界事件、文件访问或隐式批准。
+
+### E2E-MOBILE-owner-settles-approvals
+
+- **MR3** 分别触发带描述符的 gate 和原生 Approve/Deny。两端批准/拒绝、竞相提交相反决定、断线、让等待超时，再回答允许自填/跳过的提问。桌面先批准后让回合继续停在下一张卡。
+- **预期** 批准前无文件，只有允许后才写入。两端立即看到同一 ID 的唯一终态，桌面先答也成立。gate 最迟 120 秒或更早运行时期限回送拒绝。重复无第二次效果，自填内容只交付一次。
+
+### E2E-MOBILE-versioned-plan-decision
+
+- **MR3** 提交原生计划，待提交回合结束后重连读取待决快照并翻阅分页正文。用桌面驳回与手机批准竞争，再分别用独立夹具尝试过期版本、到期提案和超过上限的模式。
+- **预期** 两端的提案、版本、期限与终态一致。合法批准只排队一次受限执行，驳回或到期不执行。陈旧版本或越界模式不能改写开放提案。
+
+### E2E-MOBILE-gate-ceiling
+
+- **MR3** 将会话设为 auto，中继上限为 ask。分别发起直接/排队写入、引导较宽权限的本地回合、变更模型/模式和批准计划。另在排队期间调低原先提高的上限。观察真实 gate 和文件系统。
+- **预期** 所有获准远程路径均在产生文件效果前阻断受保护写入。无法收紧当前回合时，引导在交付前被拒。出队和批准计划后的执行继承更紧约束。手机不能调高上限或借旧会话授权绕过 gate。
+
+### E2E-MOBILE-resume-and-resync
+
+- **MR3** 在子智能体工具调用中断开已订阅的 CLI，重连后与持续在线端逐条对照。再淘汰游标、重启 Host 换 epoch，并在工具/提问或计划待答时接入冷 broker。让结算与快照构造竞争。
+- **预期** 窗内有序信封完全相等。缺口后用有界原生历史、子记录、活跃项、授权会话的开放请求及待决计划与桌面对齐，条目和卡片均无重复。回放没有临时增量或进度，Rust 待审批表为空也能看见正在等待的 OMP 请求。
+
+### E2E-MOBILE-turn-control
+
+- **MR3** 发送文本、排队第二回合，按所见 ID 引导第一回合。模拟回复丢失并用同一幂等键重试，中断带所属子进程的运行工具。队列推进后再用旧 ID。
+- **预期** 一次逻辑发送或引导只交付一次。陈旧引导返回 CONFLICT，不能影响后继回合。中断停止目标执行及子进程，晚到事件不会复活回合或改变会话项目绑定。
+
+### E2E-MOBILE-pair-on-device
+
+- **MR4** 在 iOS、Android 模拟器及真机使用内置 App。比对固定向量、扫码配对、生物识别锁定/解锁、切换前后台，再从桌面吊销。用合成标记检查 Web 存储和日志。
+- **预期** WebView 与 Node 向量一致。凭证在授权解锁后可用，Web 存储和日志中均无凭证。锁定关闭通道，回到前台须验证固定桌面和有效授权。已吊销设备回到配对入口。
+
+### E2E-MOBILE-session-on-device
+
+- **MR4** 在手机选择已有会话，翻阅工具和子智能体历史，使用移动输入法发送文本，再引导、停止、处理工具/提问/计划卡并请求切换模型或模式。流式输出时断网再恢复。禁用中继后独立操作桌面并运行桌面全量回归。
+- **预期** 桌面执行每项操作，手机展示实际结果和当前模型，离线恢复时标明仅实时可见的缺口。审批到期后两端操作均失效。桌面专有操作不可用，桌面回归满足 MR4 验收。
+
 ## 8. 可追溯性矩阵
 
 
@@ -5571,6 +5643,9 @@ eleven-tool-round desktop paths are verified by
 | 后MVP | E2E-022A、E2E-022B、E2E-022C、E2E-024I、E2E-024J、E2E-024K、E2E-024L、E2E-024M（插件路线图 R2/R3/R6） |
 | 基线后本地自动化 | E2E-220 |
 | MVP 后远程控制 | E2E-221、E2E-222、E2E-223、E2E-224、E2E-225、E2E-226、E2E-227、E2E-228、E2E-229、E2E-230、E2E-231、E2E-232 |
+| R30 / MR2 | E2E-MOBILE-relay-route-isolation、E2E-MOBILE-relay-quota-accounting、E2E-MOBILE-relay-content-blindness |
+| R30 / MR3 | E2E-MOBILE-protected-records、E2E-MOBILE-pair-and-revoke、E2E-MOBILE-operation-allowlist、E2E-MOBILE-owner-settles-approvals、E2E-MOBILE-versioned-plan-decision、E2E-MOBILE-gate-ceiling、E2E-MOBILE-resume-and-resync、E2E-MOBILE-turn-control |
+| R30 / MR4 | E2E-MOBILE-pair-on-device、E2E-MOBILE-session-on-device |
 | 受信任扩展（R7 v1） | E2E-DIALOG-long-text-boundaries、E2E-241、E2E-242、E2E-243、E2E-244、E2E-245、E2E-PLUGIN-imported-pi-package-skills、E2E-PLUGIN-import-extension-installs-dependencies、E2E-PLUGIN-import-extension-reports-missing-dependency、E2E-PLUGIN-declared-provider-appears-in-the-native-provider-list |
 | 受信任扩展（R7 v1 npm 恢复） | E2E-PLUGIN-import-extension-recovers-missing-npm |
 | Post-MVP 回归覆盖（插件工具调度） | E2E-PLUGIN-slow-tool-is-not-cut-off-by-host-dispatch |

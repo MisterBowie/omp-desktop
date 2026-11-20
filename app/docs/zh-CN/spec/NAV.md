@@ -47,6 +47,7 @@
 - [20-speech.md](/zh-CN/spec/03-runtime/20-speech)
 - [21-image-generation.md](/zh-CN/spec/03-runtime/21-image-generation)
 - [22-automatic-memory.md](/zh-CN/spec/03-runtime/22-automatic-memory)
+- [23-mobile-remote-relay.md](/zh-CN/spec/03-runtime/23-mobile-remote-relay)
 - [svg-attachment-input.md](/zh-CN/spec/03-runtime/svg-attachment-input)
 
 ## 4. 用户体验

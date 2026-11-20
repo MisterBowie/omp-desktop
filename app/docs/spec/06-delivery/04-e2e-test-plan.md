@@ -8482,6 +8482,133 @@ identify the platform validation still needed.
   because the host has no device backend yet, so this scenario stays Draft until
   audio lands.
 
+## R30 mobile remote control
+
+All scenarios below are planned. MR2 uses a local relay candidate, two anonymous test installations
+and controlled quotas. MR3 adds an isolated desktop, real OMP, a CLI and a local scripted model. MR4
+uses that environment with the bundled Capacitor app. Each expected outcome is the acceptance
+condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-relay.md) ·
+[Security](../05-security/02-remote-control-security.md)
+
+### E2E-MOBILE-relay-route-isolation
+
+- **MR2** Enroll desktops A and B. Connect two phone/data pairs to A, reconnect control, then try a
+  duplicate ID, B's installation bearer on A, and an upgrade without v2 or the subprotocol.
+- **Expected** Each pair receives only its own bytes. The control sync matches live IDs. Rejected
+  attempts reserve no lasting slot and cannot replace an owner.
+
+### E2E-MOBILE-relay-quota-accounting
+
+- **MR2** Use small slot and byte windows. Leave a phone awaiting its data peer, race two
+  admissions, send known payload sizes both ways, rotate the bearer and move the route owner.
+  Advance the window.
+- **Expected** The pending pair occupies one slot and releases once. Counters include overhead
+  exactly once. An over-budget message delivers zero bytes, reconnect cannot reset usage, another
+  installation still works and service resumes in the next window.
+
+### E2E-MOBILE-relay-content-blindness
+
+- **MR2** Forward known protected fixture records in both directions through the candidate image
+  under official and custom configuration. Observe the relay-side WS payloads and inspect edge,
+  application and error logs for test markers.
+- **Expected** Payloads match endpoint ciphertext byte for byte. Only routing/control, public
+  handshake fields and metering are visible. Markers for device/pairing bearers and RACP content are
+  absent, and logs omit the installation bearer.
+
+### E2E-MOBILE-protected-records
+
+- **MR3** Connect the CLI to the desktop with the pinned vectors and both chunk boundaries. Change
+  the prologue/key/floor, replay a recorded channel, and deliver an invalid tag, reordered,
+  reflected, incomplete or oversized record.
+- **Expected** Expected handshake/record bytes match. Each invalid case closes before any credential
+  disclosure to an unverified desktop or delivery of that record to RACP. Reconnect uses fresh
+  channel keys.
+
+### E2E-MOBILE-pair-and-revoke
+
+- **MR3** Decline then consent on desktop. Race two exchanges of one QR, try an expired QR and
+  out-of-order auth/initialize. Pair a second device, open two channels with the first, queue work,
+  then revoke the first from the list.
+- **Expected** Declining generates zero relay traffic. One exchange succeeds exactly once. Only a
+  fresh device-token connection admits operations. Revocation closes both channels, cancels that
+  device's queued work and refuses reconnect while the second device remains usable.
+
+### E2E-MOBILE-operation-allowlist
+
+- **MR3** Use scoped viewer, controller, approver and QR owner credentials. Read models and switch
+  one authorized binding. Try an unavailable model, another session's child/request, project
+  registration, file/diff, terminal, attachment, provider and ceiling writes. Include action-looking
+  text in a tool result.
+- **Expected** Only catalogued operations with the right role/scope succeed. Current bindings and a
+  reason for rejection reach the client. No provider secret, unscoped event, file access or implicit
+  approval follows from the payload.
+
+### E2E-MOBILE-owner-settles-approvals
+
+- **MR3** Drive both a descriptor-bearing gate request and native Approve/Deny. Allow and deny from
+  each end, race opposite decisions, disconnect, expire the waiter, then answer a custom/skip ask
+  card. Keep the turn alive on a second card after a desktop-first allow.
+- **Expected** Before approval no file exists. It appears only on allow. Both clients promptly see
+  one matching terminal per ID, including the desktop-first case. The gate denies by 120 seconds or
+  its earlier deadline. Retries have no second effect and permitted custom input reaches OMP once.
+
+### E2E-MOBILE-versioned-plan-decision
+
+- **MR3** Submit a native plan, let the submitting turn finish and reconnect to its pending
+  snapshot. Read a paged body. Race desktop reject with phone approve, then try stale version,
+  expired proposal and an above-ceiling mode on fresh fixtures.
+- **Expected** Both ends show the same proposal/version/deadline and one terminal. A valid approve
+  queues exactly one bounded execution. Rejection or expiry starts none. A stale version or
+  excessive mode leaves the open proposal untouched.
+
+### E2E-MOBILE-gate-ceiling
+
+- **MR3** Set the session to auto and the relay ceiling to ask. Try direct and queued writes, steer
+  a wider local turn, change model/mode and approve a plan. Lower a formerly raised ceiling while
+  work is queued. Observe the real tool gate and filesystem.
+- **Expected** Every accepted remote path blocks the protected write before its effect. A steer that
+  cannot narrow the live turn is refused before delivery. Dequeue and plan execution carry the
+  tighter bound. The phone cannot raise the ceiling or reuse a prior session grant to bypass it.
+
+### E2E-MOBILE-resume-and-resync
+
+- **MR3** Drop a subscribed CLI during a child tool call and compare reconnect with a continuous
+  observer. Then evict the cursor, restart the Host into a new epoch, and attach a fresh broker
+  while a tool/input or plan is open. Race a resolution against snapshot construction.
+- **Expected** In-window sequenced envelopes match exactly. On a gap, bounded native history pages,
+  child pages, active items, scoped open requests and pending plans converge with the desktop
+  without duplicate rows/cards. Live-only deltas/progress are absent from replay. An empty Rust
+  pending table never hides a live OMP waiter.
+
+### E2E-MOBILE-turn-control
+
+- **MR3** Send text, queue a second turn, steer the first by its displayed ID, retry the same
+  mutation key after a lost response, and interrupt a running tool with an owned child process. Try
+  the old ID after the queue advances.
+- **Expected** One logical send/steer is delivered once. A stale steer receives CONFLICT and cannot
+  affect the successor. Interrupt stops the targeted execution and child process. Late frames never
+  resurrect it or change the session's project binding.
+
+### E2E-MOBILE-pair-on-device
+
+- **MR4** Use the bundled app on iOS and Android simulators and physical devices. Compare the pinned
+  bytes, scan the QR, lock/unlock with biometrics, background and foreground the app, then revoke on
+  desktop. Inspect Web storage and logs using synthetic markers.
+- **Expected** WebViews match Node's vectors. The protected credential survives an authorized unlock
+  without appearing in Web storage or logs. Lock closes the channel. Foreground reconnect requires
+  the pinned desktop and a live device grant. A revoked device returns to pairing.
+
+### E2E-MOBILE-session-on-device
+
+- **MR4** From the phone select an existing session, page its tool and child history, send text with
+  a mobile IME, steer, stop, answer tool/ask/plan cards and request a model/mode change. Go offline
+  during streaming and resume. Exercise the desktop alone with relay disabled and run its full
+  regression suite.
+- **Expected** The desktop executes each action, the phone renders actual outcomes and current
+  model, and explicitly shows live-only gaps while reconciling offline state. Approval expiry
+  removes the action on both ends. Desktop-only actions stay unavailable. Desktop regressions meet
+  the MR4 gate.
+
 ## 8. Traceability Matrix
 
 | Acceptance | Scenarios |
@@ -8580,6 +8707,9 @@ identify the platform validation still needed.
 | Post-MVP | E2E-022A, E2E-022B, E2E-022C, E2E-024I, E2E-024J, E2E-024K, E2E-024L, E2E-024M (plugin roadmap R2/R3/R6) |
 | Post-baseline local automation | E2E-220 |
 | Post-MVP remote control | E2E-221, E2E-222, E2E-223, E2E-224, E2E-225, E2E-226, E2E-227, E2E-228, E2E-229, E2E-230, E2E-231, E2E-232 |
+| R30 / MR2 | E2E-MOBILE-relay-route-isolation, E2E-MOBILE-relay-quota-accounting, E2E-MOBILE-relay-content-blindness |
+| R30 / MR3 | E2E-MOBILE-protected-records, E2E-MOBILE-pair-and-revoke, E2E-MOBILE-operation-allowlist, E2E-MOBILE-owner-settles-approvals, E2E-MOBILE-versioned-plan-decision, E2E-MOBILE-gate-ceiling, E2E-MOBILE-resume-and-resync, E2E-MOBILE-turn-control |
+| R30 / MR4 | E2E-MOBILE-pair-on-device, E2E-MOBILE-session-on-device |
 | Trusted extensions (R7 v1) | E2E-DIALOG-long-text-boundaries, E2E-241, E2E-242, E2E-TRUSTED-EXTENSION-custom-agent-stream-and-binding, E2E-243, E2E-244, E2E-245, E2E-PLUGIN-imported-pi-package-skills, E2E-PLUGIN-import-extension-installs-dependencies, E2E-PLUGIN-import-extension-reports-missing-dependency, E2E-PLUGIN-declared-provider-appears-in-the-native-provider-list |
 | Trusted extensions (R7 v1 npm recovery) | E2E-PLUGIN-import-extension-recovers-missing-npm |
 | Post-MVP regression coverage (plugin tool dispatch) | E2E-PLUGIN-slow-tool-is-not-cut-off-by-host-dispatch |

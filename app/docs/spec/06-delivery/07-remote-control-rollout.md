@@ -7,7 +7,7 @@
 
 ## 1. Delivery boundary and order
 
-Remote control is a post-MVP capability. The current MVP continues to ship:
+The original PI-Desktop post-MVP rollout assumed the following local components.
 
 - Electron Main as the local orchestrator;
 - Node pi sidecar as the Agent runtime;
@@ -20,8 +20,7 @@ The implementation starts with the typebox contract, the headless Agent Host
 module, and conformance tests, then adds transport bindings behind explicit
 feature flags.
 
-D375 fixes the order of the milestones around recorded demand rather than
-around transport breadth:
+D375 set the following PI-Desktop priorities in September 2026.
 
 - issues #176 and #140 ask to operate projects on a remote Linux or WSL
   machine from the local desktop, which is the SSH-tunnel remote Host
@@ -29,12 +28,20 @@ around transport breadth:
 - issue #100 asks for task completion and approval notifications on
   Telegram, WeChat, Slack, or a webhook, plus simple commands back, which is
   an outbound integration beside the Host; and
-- no recorded request asks for a browser or phone client of the desktop, so
-  the Gateway and browser milestones are unscheduled.
+- the Gateway and browser milestones had no demand signal at that time.
 
-The scheduled order is R0, R1, R2, R3. Milestones marked unscheduled keep
+The recorded order was R0, R1, R2, R3. Milestones marked unscheduled keep
 their specifications so the contract does not drift, and they are scheduled
 only by a later product decision.
+
+**OMP mobile control (R30, proposed).** After MR1 review, MR2 delivers the
+metered Elixir fork and a single self-hostable image. MR3 connects the
+desktop through it and proves the RACP catalog, gate and recovery with a
+CLI client, real OMP and a local scripted model. MR4 connects the bundled
+Capacitor app on simulators and physical devices and runs the desktop
+regression suite. Push is MR5 and official deployment is MR6. The Gateway,
+SSH Host and browser milestones below are independent of this sequence.
+[Mobile protocol](../03-runtime/23-mobile-remote-relay.md) · [MR2–MR4 acceptance scenarios](04-e2e-test-plan.md#r30-mobile-remote-control)
 
 ## 2. Milestones
 

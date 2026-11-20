@@ -27,13 +27,21 @@ The feature is a control-plane API. It is not remote desktop streaming, an
 arbitrary shell service, a provider proxy, or a replacement for the local
 MCP control plane.
 
-D375 fixes the order in which the topologies ship. The first remote
+D375 fixed the PI-Desktop delivery order. Its first remote
 deployment is the desktop itself acting as the Remote Client of a headless
 Host on another machine over an SSH tunnel, which is what users asked for in
 issues #176 and #140. The second is an outbound messaging integration that
 runs beside the Host (issue #100). Gateway routing and browser access remain
 fully specified here and in the protocol, but they are unscheduled until a
 demand signal or product decision schedules them.
+
+R30 proposes a separate production topology for OMP Desktop. The Capacitor
+app and desktop each dial the selected official or self-hosted blind relay.
+The desktop hosts the Agent Host module and a filtered RACP ingress outside
+`electron/main/index.ts`. It owns device grants, OMP gates, plans, history
+and audit. The relay admits installations for metering and forwards opaque
+endpoint traffic. The OMP-only product retired the SSH `pi-host` entry.
+[ADR 0334](../../adr/0334-mobile-remote-through-blind-relay.md) · [Mobile binding](../03-runtime/23-mobile-remote-relay.md)
 
 ## 2. Design principles
 
@@ -67,11 +75,13 @@ demand signal or product decision schedules them.
    workspace, permissions, and provider secrets are on the machine that runs
    the Host. The desktop displays and controls it; it never executes remote
    tools locally or stores the remote transcript beyond display state.
-10. **User-local by construction.** No project-operated service is in the
-    control path. Every credential is issued by the user's own Host, and the
+10. **Host-issued session authority.** In the SSH/messaging topology no
+    project-operated service is in the control path. Every control credential
+    is issued by the user's own Host, and the
     only outbound connections are to the user's SSH hosts, the messaging
     channels the user configured, the model providers the user configured,
-    and the read-only GitHub Releases download of `pi-host` (D385).
+    and the read-only GitHub Releases download of `pi-host` (D385). Mobile
+    access adds the chosen blind relay to these outbound destinations.
 
 ## 3. Reference implementations and design inputs
 

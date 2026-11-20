@@ -270,3 +270,14 @@ the project runs.
 4. **Unchanged.** The SSH-tunnel topology, device pairing, the messaging
    integration, and every RACP shape already satisfy this rule; the
    specifications change wording, not structure.
+
+## Proposed mobile amendment (R30 / MR1, 2026-11-21)
+
+For the phone-to-OMP-desktop topology, decisions 5 and 6 and the D385
+outbound-service restriction have a proposed amendment. The project or the
+user operates a blind relay with installation admission and byte quotas.
+The desktop hosts the production Agent Host module, issues and revokes
+device authority inside Noise, enforces the mobile ceiling at the OMP tool
+gate and records decisions. Both endpoints connect outbound. The earlier
+SSH and Gateway decisions above retain their historical scope.
+[ADR 0334 (Proposed)](0334-mobile-remote-through-blind-relay.md) · [Mobile protocol](../spec/03-runtime/23-mobile-remote-relay.md)

@@ -25,6 +25,6 @@
 | [18-line-anchored-edit-contract.md](/zh-CN/spec/03-runtime/18-line-anchored-edit-contract) | 按行锚定的 Edit 合约 |
 | [19-remote-agent-control-protocol.md](/zh-CN/spec/03-runtime/19-remote-agent-control-protocol) | 远程 Agent 控制协议 |
 | [20-speech.md](/zh-CN/spec/03-runtime/20-speech) | 宿主语音（转写/朗读） |
-
-- [图片生成与编辑](/zh-CN/spec/03-runtime/21-image-generation)
-| [22-automatic-memory.md](22-automatic-memory.md) | OMP automatic memory / OMP 自动记忆 |
+| [21-image-generation.md](/zh-CN/spec/03-runtime/21-image-generation) | 图片生成与编辑 |
+| [22-automatic-memory.md](/zh-CN/spec/03-runtime/22-automatic-memory) | OMP 自动记忆 |
+| [23-mobile-remote-relay.md](/zh-CN/spec/03-runtime/23-mobile-remote-relay) | 手机 RACP、盲中继、配对与恢复 |

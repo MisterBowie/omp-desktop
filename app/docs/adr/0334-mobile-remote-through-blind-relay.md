@@ -100,9 +100,10 @@ a network client; this product is not.
 
 2. **The relay is blind and untrusted.** It forwards opaque frames between a
    desktop route and the device connections paired to it. It is not the ADR
-   0205 Gateway: it holds no route context, authorizes no session operation,
-   and cannot read or forge a RACP frame. It sees only route ids, peer
-   addresses, timing and frame sizes. The official relays and a self-hosted
+   0205 Gateway: it issues no signed route context, authorizes no session operation,
+   and cannot read or forge a RACP frame. It sees anonymous installation and
+   routing identifiers, peer addresses, public handshake envelopes, timing
+   and byte counts. The official relays and a self-hosted
    relay run the same open-source program and container image: a small fork
    of the Elixir `paseo-relay` v2 (Apache-2.0) that keeps its control and
    per-connection data sockets and adds anonymous per-installation
@@ -128,8 +129,8 @@ a network client; this product is not.
    an anonymous per-installation relay credential that exists only for rate
    limiting and quotas. This keeps D385's rule that only Host-issued
    credentials grant authority, and replaces its "the project never operates
-   a shared Gateway" with "the project operates shared blind relays that hold
-   no identity and no plaintext".
+   a shared Gateway" with shared blind relays whose anonymous installation
+   credentials grant only routing capacity.
 
 5. **RACP runs inside the tunnel.** The desktop runs `RacpServer` over a new
    relay transport in a module outside `electron/main/index.ts`. The loopback
@@ -280,3 +281,8 @@ The ADR remains proposed. On 2026-11-21 the user reviewed MR0, chose the
 Elixir relay fork and added plan approval to the first version. MR1 defines
 encrypted device authentication, quota identity, approval and recovery
 semantics, the permission ceiling and their threat model.
+
+MR1 specifies protected-only negotiation, the five-minute pairing offer,
+mandatory ceilings for relay devices, the tool waiter's 120-second maximum
+and the plan owner's separate deadline. User review of these contracts is
+pending. [Mobile wire and RACP profile](../spec/03-runtime/23-mobile-remote-relay.md) · [Security and threat model](../spec/05-security/02-remote-control-security.md)

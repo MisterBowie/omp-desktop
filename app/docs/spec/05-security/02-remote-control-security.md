@@ -2,8 +2,7 @@
 
 - Status: Target specification; post-MVP
 - Decision: D373 / ADR 0205, amended by D374 and D375
-- Applies to: RACP-WS over the SSH tunnel and any later binding: RACP-HTTP,
-  the reserved RACP-GRPC, and the Host link
+- Applies to the SSH and Gateway designs and the proposed OMP mobile binding in ADR 0334.
 - Does not weaken: local MCP, host-core, plugin, or provider-secret boundaries
 
 ## 1. Security goals
@@ -26,6 +25,15 @@ tool result, attachment, or model output is untrusted data and MUST NOT grant
 an authority that the authenticated principal does not already have.
 
 ## 2. Trust zones
+
+For R30, the phone and the desktop each open WSS to the selected official or
+self-hosted relay. The relay terminates these two TLS links. Noise terminates
+only at the bundled phone app and desktop. The relay can observe peer addresses,
+routing IDs, the anonymous installation ID used for quotas, handshake
+public data, sizes and timing. The desktop authenticates devices, filters the
+operation catalog, enforces tool policy and writes the session audit. An
+operator has no RACP role. The diagram below describes the separate Gateway
+topology. [Mobile wire protocol](../03-runtime/23-mobile-remote-relay.md)
 
 ```text
 ┌──────────────────────┐       HTTPS/WSS        ┌─────────────────────┐
@@ -57,7 +65,7 @@ an authority that the authenticated principal does not already have.
 ### 3.1 Client to Gateway
 
 The production Gateway MUST validate an established identity before routing.
-D385 makes remote control user-local by construction. No project-operated
+D385 makes Gateway identity user-local by construction. No project-operated
 identity or account service is in the path: the only credential a client ever
 holds is a device token issued by the user's own Host at pairing (§3.4). A
 Gateway, if a user runs one, is self-hosted on the user's infrastructure and
@@ -111,6 +119,9 @@ token. Plain `ws://`, plain HTTP, and static shared tokens in URLs are not
 supported.
 
 ### 3.3 Host capability context
+
+This signed context belongs exclusively to the Gateway. The mobile binding
+rejects relay assertions about user identity, roles, scope or approval.
 
 After the Gateway authenticates a user, it issues a short-lived signed route
 context for each logical client connection:
@@ -181,6 +192,22 @@ password for a host the user paired that way, under these rules:
   encrypted local key would consume the single askpass answer as a passphrase.
   A user with both a key and a password picks key mode.
 
+### 3.5 Mobile device pairing and revocation
+
+The desktop starts offline and asks consent before first relay enrollment.
+The fragment-only QR pins relay URL, route and static key and grants one
+five-minute exchange. The desktop authenticates the first encrypted record.
+A pairing principal may initialize and exchange its code once. A paired phone
+must reconnect with the Host-issued device bearer. Keep only SHA-256 token
+digests on the desktop and protect the phone credential with Keychain or a
+Keystore-backed key and biometric unlock. The installation credential belongs
+only to the desktop and the chosen relay. It grants routing capacity.
+
+Only local desktop controls list or revoke device grants. Revocation closes
+every connection of that device, blocks further admissions and drops its
+queued work. Recheck before dispatch and keep other devices independent.
+Disabling access closes all routes and invalidates outstanding pairing codes.
+
 ## 4. Authorization model
 
 ### 4.1 Role matrix
@@ -242,13 +269,22 @@ holds `approver` and Host policy allows approvers to use the session's own
 mode. The applied value is reported as `effectivePermissionMode` and never
 changes the durable session mode.
 
-The ceiling applies to Gateway-routed principals. A desktop device paired
+The ceiling applies to Gateway-routed principals and mobile relay devices.
+The approver exception above is unavailable on the mobile binding. A desktop device paired
 through the SSH bootstrap (§3.4) holds `owner` on that Host and is exempt:
 an SSH login already grants shell access to the machine, so a ceiling would
 withhold nothing. Its turns report the session's own mode as
 `effectivePermissionMode`. The Host policy `applyCeilingToPairedDevices`
 (default off) re-applies the ceiling to paired devices for an operator who
 wants every remote turn to start at `ask`.
+
+Every relay-enrolled device, including an owner, is subject to the desktop's
+ceiling, initially `ask`. Only a local desktop action may raise it. Carry
+the trusted origin and bound through queue promotion, steer, model/mode
+configuration and plan approval into the actual OMP gate. Recheck before a
+side effect. A steer into a wider turn must narrow the remaining turn first
+or fail. The mobile catalog permits only one-shot tool approval or denial
+and omits permission-mode writes on session configuration.
 
 `allow-session` is offered to a remote approver only when Host policy allows
 remote session grants; otherwise the request's `allowedDecisions` omit it. A
@@ -272,7 +308,11 @@ session grant made remotely is the same by-tool-name grant as a local one
   disabling verification is not a development shortcut supported by the
   product.
 - WebSocket upgrade credentials, header or cookie, are validated before
-  accepting the connection.
+  accepting the connection for the SSH/Gateway profiles. Only the anonymous
+  installation bearer goes on desktop upgrades to the relay. Mobile RACP
+  credentials follow a verified, protected-only Noise NK handshake inside
+  WSS. Both endpoints close on any invalid record. Relay addresses, routing
+  IDs and a successful TLS upgrade cannot authenticate a RACP request.
 
 ### 5.2 Origin and cross-site controls
 
@@ -315,6 +355,10 @@ connection fail before they reach the Agent runtime.
    chunks, deletes its copy when `attachment/complete` succeeds or the upload
    expires, and never inspects, persists, or serves those bytes elsewhere.
 
+Rule 9 applies only to that Gateway. The mobile catalog disables attachments,
+including embedded turn input. Any future attachment binding must use bounded
+chunks inside endpoint encryption. A relay has no upload target or staging copy.
+
 ## 7. Tool and approval security
 
 Remote control MUST use the existing host-owned tool execution path. It MUST
@@ -335,17 +379,25 @@ explicit permission mode, or `reject`, for Plan and Goal contracts. The Host
 verifies request id, Session id, turn id, principal role, expiry, allowed
 decision, permission-mode selection, and current state in one operation.
 
-Pending requests are Host state. Rust host-core keeps the pending permission
+Pending requests are Host state. For the original Host path, Rust host-core keeps the pending permission
 table and its timer; the Agent Host reads it through `permissions.pending`
 so a late-attaching client receives open requests. That read is redacted the
 same way as the request event and never returns tool arguments beyond the
 bounded preview.
 
-Approval lifetime is Host policy. The local default remains 120 seconds then
+For that path approval lifetime is Host policy. The local default remains 120 seconds then
 deny (frozen decision 17). While a remote subscriber is attached the default
 is 30 minutes (D375); the operator may shorten or lengthen it within a bound,
 the blocked tool waits for that lifetime unless a local or remote decision
 arrives earlier, and a client disconnect never extends it.
+
+For mobile OMP, the live session/generation/frame owner supplies the scoped
+open tool/input snapshot and publishes the single accepted terminal result to
+both clients immediately. The tool deadline is at most 120 seconds from issue.
+Respect an earlier runtime deadline and deliver a denial on timeout. A plan
+uses its own host-core proposal/version and expiry (currently 30 minutes).
+The first valid decision wins. A late or duplicate reply cannot execute a
+tool or plan again. [Mobile approval contract](../03-runtime/23-mobile-remote-relay.md)
 
 An approval response that arrives after disconnect, expiry, abort, crash, or
 turn completion is a no-op or a structured stale/expired error. It never
@@ -388,6 +440,11 @@ scheduled and are retained so the contract does not drift.
 - Logs and metrics carry tenant/host/session identifiers only where the
   retention policy permits; prompt and tool content is excluded by default.
 
+ADR 0334 allows the project to operate a shared blind relay. The same pinned
+image serves official and self-hosted installations. Each desktop chooses a
+relay explicitly. The relay has neither account-based session access nor the
+Gateway's signing authority. Its route and metering state is per installation.
+
 ## 9. Abuse controls and resource bounds
 
 The Gateway and Host enforce the lower of their configured limits:
@@ -410,6 +467,15 @@ Rate-limit responses include a retry hint but never disclose another tenant's
 quota. Slow clients lose ephemeral events first and are disconnected with a
 resumable cursor before a durable event is lost. The Host never blocks the
 Agent turn indefinitely on a remote client that stopped reading.
+
+The mobile relay enforces bounded anonymous issuance, source/installation
+attempt rates, a live route owner, pending slots with a deadline, one data
+pair per connection ID and per-installation byte windows in both directions.
+Apply limits before buffering or forwarding, including before device
+authentication. Preserve metering across reconnects and owner changes.
+Fail closed if the quota store is unavailable. Enforce node budgets as well.
+The desktop independently limits pre-auth time, record size, send queues and
+authenticated operations. [Relay metering rules](../03-runtime/23-mobile-remote-relay.md)
 
 ## 10. Audit and observability
 
@@ -437,6 +503,15 @@ availability.
 
 Trace propagation uses W3C `traceparent` where the selected transport supports
 it. A Gateway MUST preserve the trace id across the Host link.
+
+On mobile connections the **desktop** records consent, pairing, device
+revocation, authorization, effective gate mode, target session/turn/request,
+decision, terminal outcome and trace ID. Use pseudonymous IDs. The **relay**
+records aggregate admissions, rejection classes, byte counts and capacity,
+with an installation-scoped metering ID and finite retention. It must not
+record upgrade authorization, QR fragments, pairing/device tokens, frame
+bodies or RACP traces. Redact at TLS edges and in crash/analytics pipelines
+too. The app clears in-memory credentials and transient transcript display on lock.
 
 ## 11. Revocation and incident response
 
@@ -504,6 +579,22 @@ separate, explicitly specified credential-management capability is added.
 21. An SSH login password is supplied only by the user, reaches `ssh` only
     through the askpass helper, is stored only encrypted, and never appears in
     a process argument list, the renderer, or a log line.
+### 12.1 Mobile relay threat model
+
+| Threat | Mitigation | Residual risk |
+|---|---|---|
+| Curious relay operator, including the project | Pin the desktop static key from the user's QR, bundle the mobile UI, require WSS and protected Noise on official and custom routes. Keep device identity, authorization and audit at the desktop. | The operator can correlate IPs, pseudonymous installation/routes, timing and sizes, and can deny service. |
+| Copied, leaked or substituted pairing link | Trusted local QR and fingerprint comparison, fragment-only local parsing, short expiry, atomic single use, replacement invalidation and desktop device inventory/revocation. | The first holder of a still-valid code can obtain the mobile owner grant. A substituted QR can point at a different desktop if the user trusts it. |
+| Lost or stolen phone | OS-protected bearer, biometric unlock, close on lock, per-device revocation of live and future connections and queued work. | A thief with an unlocked or compromised endpoint can read visible content or issue allowed actions until lock or revocation. Completed actions cannot be recalled. |
+| Replay or downgrade | Pinned profile/prologue/static key, fresh ephemeral keys and counters, protected-only negotiation, idempotency keys and desktop revision checks. | Recorded traffic can be delayed or dropped. A stolen live bearer can open a fresh authenticated channel until revoked. |
+| Malicious or compromised relay injects, swaps, reorders or truncates frames | Bind route and connection in the encrypted preface. Authenticate every complete record, close on first error and keep separate state per socket. Reject relay-supplied principal, decision or fallback. | The relay can split connections, force resync or selectively suppress delivery. A preexisting endpoint compromise defeats endpoint protection. |
+| Prompt injection via phone text, tool output or plan Markdown | Render untrusted content as inert data. Only an explicit authenticated UI action can answer a live versioned card. Scope methods and enforce the ceiling at the OMP gate on every remote execution path. | Social engineering can still persuade a user to approve a harmful action within policy. |
+| Quota exhaustion or installation farming | Rate-limit issuance and attempts, bound unpaired slots and buffers, account forwarded bytes per installation across owners, isolate quotas, cap aggregate load and back off on overload. | A known route can be kept busy and distributed demand can exhaust shared capacity. Accountless registration cannot establish one human per installation. |
+
+The planned MR2–MR4 scenarios exercise relay visibility, revocation, races and
+real gate effects. Independent endpoint security review precedes public
+rollout. [Mobile E2E scenarios](../06-delivery/04-e2e-test-plan.md#r30-mobile-remote-control)
+
 ## 13. Amendment history
 
 D374 (2026-09-10) added the browser cookie/header authentication profiles,
@@ -532,3 +623,8 @@ D454 (2026-09-19) added SSH password authentication for the bootstrap (§3.4,
 ADR 0293): the credential-handling rules above and gate 21. It relaxes
 `BatchMode=yes` for a password target only, with `NumberOfPasswordPrompts=1`
 and `PubkeyAuthentication=no`, and keeps a key or agent as the default path.
+
+R30/MR1 (2026-11-21, ADR 0334 Proposed) defines the mobile relay trust zone,
+installation quotas, encrypted device pairing and revocation, mandatory OMP
+ceiling, waiter-owned deadlines and audit boundaries. §12.1 records the
+threats and residual risks for this binding.

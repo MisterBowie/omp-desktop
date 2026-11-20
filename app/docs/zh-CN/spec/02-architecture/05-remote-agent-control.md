@@ -12,10 +12,15 @@ Electron IPC、`host.proxy` 或 Rust host-core 暴露到网络。
 目标是让经过认证的远程客户端查看和控制 Agent Host，同时保持会话、
 回合、回合队列、事件游标、审批、附件、工作区和权限都由 Host 掌权。
 
-D375 固定了拓扑的交付顺序：首个远程部署是桌面本身作为远端无头 Host 的
+D375 记录了 PI-Desktop 的拓扑交付顺序。首个远程部署是桌面本身作为远端无头 Host 的
 客户端，经 SSH 隧道连接（#176、#140）；第二个是 Host 旁的出站消息集成
 （#100）。Gateway 路由与浏览器访问保留完整规格，但在有需求信号或产品决策
 之前不排期。
+
+R30 为 OMP Desktop 提出独立的生产拓扑。Capacitor App 和桌面分别主动连接所选
+官方或自建盲中继。桌面在 `electron/main/index.ts` 之外装配 Agent Host 模块与
+经过操作过滤的 RACP 入口，负责设备授权、OMP gate、计划、历史与审计。
+中继按安装计量准入并转发端点流量。OMP 产品已关闭 SSH `pi-host` 入口。[ADR 0334](/adr/0334-mobile-remote-through-blind-relay) · [手机绑定](/zh-CN/spec/03-runtime/23-mobile-remote-relay)
 
 - 客户端可以断开，Agent 回合仍继续。
 - 重连使用快照或 `{ epoch, sequence }` 游标回放，不依赖时间戳。
@@ -25,9 +30,9 @@ D375 固定了拓扑的交付顺序：首个远程部署是桌面本身作为远
   构建都不依赖 Electron，桌面 IPC、本地 MCP、RACP 和消息集成都是它的调用方。
 - 远程会话完全存在于其 Host 上：transcript、工具、工作区、权限和 provider
   secret 都在运行 Host 的机器上，桌面只展示和控制。
-- 用户本地化是结构性的：控制链路中没有任何项目方运营的服务，所有凭据由用户
+- SSH 和消息拓扑的控制链路没有项目方运营的服务，所有操作凭据由用户
   自己的 Host 签发，出站连接只有用户的 SSH 主机、用户配置的消息渠道与模型
-  provider，以及只读的 GitHub Releases `pi-host` 下载（D385）。
+  provider，以及只读的 GitHub Releases `pi-host` 下载（D385）。手机拓扑还出站连接所选盲中继。
 - 本地 stdio NDJSON JSON-RPC、Rust host-core 和 loopback MCP 保持不变。
 
 ## 2. 参考实现

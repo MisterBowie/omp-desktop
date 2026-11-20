@@ -6,17 +6,22 @@
 
 ## 1. 交付边界与顺序
 
-当前 MVP 仍然只提供本地 Electron Main、pi sidecar、Rust host-core、
-loopback MCP；不得直接暴露 host-core 或现有 IPC。远程工作先从 typebox
+PI-Desktop 原计划以本地 Electron Main、pi sidecar、Rust host-core、
+loopback MCP 为基础，禁止直接暴露 host-core 或现有 IPC。远程工作先从 typebox
 契约、无头 Agent Host 模块、fixture 和状态机测试开始，再在显式 feature flag
 之后加入传输绑定。
 
 D375 按已记录的需求而不是传输广度排序：#176 与 #140 要从本地桌面操作远程
 Linux 或 WSL 机器上的项目，即 SSH 隧道远端 Host 拓扑；#100 要把任务完成与
 审批通知推送到 Telegram、微信、Slack 或 Webhook 并回传简单指令，即 Host 旁的
-出站集成；没有任何已记录的请求要求浏览器或手机端控制桌面，因此 Gateway 与
-浏览器里程碑不排期。排期顺序为 R0、R1、R2、R3；不排期的里程碑保留规格以免
-契约漂移，只由后续产品决策排期。
+出站集成。2026 年 9 月时 Gateway 与浏览器里程碑尚无需求而未排期。原排期为
+R0、R1、R2、R3，其余里程碑保留规格，按后续产品决策排期。
+
+**OMP 手机远程控制（R30，提案）。** MR1 经复审后，MR2 交付可计量的 Elixir
+分支及官方与自建共用的镜像。MR3 将桌面接入中继，用命令行客户端、真实 OMP
+和本地脚本模型验证 RACP 操作、gate 和恢复。MR4 在模拟器和真机上接入内置
+Capacitor App 并运行桌面回归。MR5 做推送，MR6 部署官方节点。下述 Gateway、
+SSH Host 和浏览器里程碑独立于 R30。[手机协议](/zh-CN/spec/03-runtime/23-mobile-remote-relay) · [MR2–MR4 验收场景](/zh-CN/spec/06-delivery/04-e2e-test-plan#r30-手机远程控制)
 
 ## 2. 里程碑
 

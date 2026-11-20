@@ -44,6 +44,7 @@
 - [20-speech.md](03-runtime/20-speech.md)
 - [21-image-generation.md](03-runtime/21-image-generation.md)
 - [22-automatic-memory.md](03-runtime/22-automatic-memory.md)
+- [23-mobile-remote-relay.md](03-runtime/23-mobile-remote-relay.md)
 - [svg-attachment-input.md](03-runtime/svg-attachment-input.md)
 
 ## 4. UX
