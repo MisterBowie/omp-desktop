@@ -34,7 +34,7 @@ The recorded order was R0, R1, R2, R3. Milestones marked unscheduled keep
 their specifications so the contract does not drift, and they are scheduled
 only by a later product decision.
 
-**OMP mobile control (R30, proposed).** After MR1 review, MR2 delivers the
+**OMP mobile control (R30, accepted 2026-11-22).** After MR1 review, MR2 delivers the
 metered Elixir fork and a single self-hostable image. MR3 connects the
 desktop through it and proves the RACP catalog, gate and recovery with a
 CLI client, real OMP and a local scripted model. MR4 connects the bundled

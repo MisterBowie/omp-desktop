@@ -280,4 +280,5 @@ The desktop hosts the production Agent Host module, issues and revokes
 device authority inside Noise, enforces the mobile ceiling at the OMP tool
 gate and records decisions. Both endpoints connect outbound. The earlier
 SSH and Gateway decisions above retain their historical scope.
-[ADR 0334 (Proposed)](0334-mobile-remote-through-blind-relay.md) · [Mobile protocol](../spec/03-runtime/23-mobile-remote-relay.md)
+The user accepted this amendment with ADR 0334 on 2026-11-22.
+[ADR 0334 (Accepted)](0334-mobile-remote-through-blind-relay.md) · [Mobile protocol](../spec/03-runtime/23-mobile-remote-relay.md)

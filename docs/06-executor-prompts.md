@@ -168,6 +168,27 @@ Paseo 参考源码在 /tmp/paseo-ref-r30，只读。
 docs/validation/Mobile-remote-MR1-<日期>.md；更新看板 R30 和 HANDOFF.md。
 ```
 
+## 手机远程 MR2：中继（R30）
+
+```text
+请在 worktree .worktrees/mobile-remote-mr2（分支 codex/mobile-remote-mr2）执行 R30 的 MR2。
+不要切换到其他分支，不要在根目录检出或 main 上工作。
+
+先阅读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md（重点第 11 节）、
+app/docs/spec/03-runtime/23-mobile-remote-relay.md（重点第 1 节）、
+app/docs/spec/05-security/02-remote-control-security.md 的中继与配额部分、
+app/docs/spec/06-delivery/04-e2e-test-plan.md 的 R30 场景，以及 app/AGENTS.md。
+
+按规划第 11 节把 paseo-relay@5f4b7636 复制到 app/apps/relay/ 并实现安装凭证、准入、
+并发槽和流量配额；保留 Apache-2.0 许可和修改声明。只用 Docker（DOCKER_CONTEXT=desktop-linux）
+构建和测试，本机不装 Erlang/Elixir，不改用户 Docker 配置，不推送镜像。
+不改桌面和手机代码，不部署服务，不提交、推送，不启动其他代理，不调用付费模型。
+
+验收：容器内单元测试与三个 E2E-MOBILE-relay-* 场景通过，上游 ci.sh 检查通过；
+pnpm docs:check 与 git diff --check 通过；结果写入 docs/validation/Mobile-remote-MR2-<日期>.md；
+更新看板 R30 和 HANDOFF.md。
+```
+
 ## 每轮结束时要求模型回答
 
 ```text

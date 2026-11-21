@@ -13,7 +13,7 @@ operation model once and maps it to transports. It does not change the
 existing Electron IPC, sidecar JSON-RPC, Rust host-core RPC, or local MCP
 protocols.
 
-R30 defines a proposed mobile profile with a protected transport preface
+R30 defines an accepted mobile profile with a protected transport preface
 before RACP initialization, a smaller operation catalog and OMP-specific
 approval and recovery rules. The bearer on WS upgrade in §14a and the D375
 subscriber timeout in §12 describe the original binding. [Mobile RACP over a blind relay](23-mobile-remote-relay.md)

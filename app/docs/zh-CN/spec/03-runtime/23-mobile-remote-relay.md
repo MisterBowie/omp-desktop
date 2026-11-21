@@ -2,7 +2,7 @@
 
 R30/MR1 规定 MR2–MR4 的目标。桌面运行 OMP，拥有每个会话的项目、运行时绑定、工具、凭证和决定权。
 Capacitor App 通过限定操作范围的 RACP-WS 绑定控制已有 OMP 会话，两端均主动连出。本地桌面 IPC 和 SSH 回环绑定各有独立入口。
-[英文源规格](/spec/03-runtime/23-mobile-remote-relay) · [ADR 0334（Proposed）](/adr/0334-mobile-remote-through-blind-relay) · [RACP 基础契约](/zh-CN/spec/03-runtime/19-remote-agent-control-protocol) · [安全规范与威胁模型](/zh-CN/spec/05-security/02-remote-control-security)
+[英文源规格](/spec/03-runtime/23-mobile-remote-relay) · [ADR 0334（Accepted）](/adr/0334-mobile-remote-through-blind-relay) · [RACP 基础契约](/zh-CN/spec/03-runtime/19-remote-agent-control-protocol) · [安全规范与威胁模型](/zh-CN/spec/05-security/02-remote-control-security)
 
 ## 1. 中继线协议与连接准入
 

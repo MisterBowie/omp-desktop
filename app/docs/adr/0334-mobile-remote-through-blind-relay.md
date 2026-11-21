@@ -1,6 +1,7 @@
 # ADR 0334: Mobile remote control through an end-to-end encrypted relay
 
-- Status: Proposed on 2026-11-19, revised on 2026-11-20. Not implemented.
+- Status: Accepted on 2026-11-22 after the user reviewed the MR1 specification.
+  Proposed on 2026-11-19 and revised on 2026-11-20. Implementation starts with MR2.
 - User decisions on 2026-11-19: mobile remote control is available to every
   user without running their own infrastructure, and a user may run their own
   relay instead; the project operates official relays in Hong Kong/overseas and
@@ -13,6 +14,10 @@
 - User decisions on 2026-11-21, after MR0: the relay is a small fork of
   Paseo's Elixir relay v2; the first phone version can approve and reject
   plans.
+- User decisions on 2026-11-21 and 2026-11-22, after MR1: phone tool approvals
+  keep the 120-second maximum; the MR1 specification is confirmed; MR2 builds
+  and tests the relay only in Docker containers with the upstream-pinned
+  toolchain.
 - Amends: ADR 0205 decisions 5 and 6, and D385 as restated in
   `05-security/02-remote-control-security.md` §3.1 and §8.
 - Related: ADR 0004, ADR 0205 (D373 / D374 / D375 / D385), ADR 0285, ADR 0286,
@@ -284,5 +289,5 @@ semantics, the permission ceiling and their threat model.
 
 MR1 specifies protected-only negotiation, the five-minute pairing offer,
 mandatory ceilings for relay devices, the tool waiter's 120-second maximum
-and the plan owner's separate deadline. User review of these contracts is
-pending. [Mobile wire and RACP profile](../spec/03-runtime/23-mobile-remote-relay.md) · [Security and threat model](../spec/05-security/02-remote-control-security.md)
+and the plan owner's separate deadline. The user confirmed these contracts on
+2026-11-22. [Mobile wire and RACP profile](../spec/03-runtime/23-mobile-remote-relay.md) · [Security and threat model](../spec/05-security/02-remote-control-security.md)

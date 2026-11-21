@@ -17,6 +17,9 @@
 | 2026-11-20 | 执行方式 | 本规划由规划模型写；各阶段交给 Codex `gpt-6.2-astra` 执行，每个阶段一个新分支 |
 | 2026-11-21 | 中继 | 基于 Paseo 的 Elixir 中继 v2（Apache-2.0）建小分支，加入匿名安装凭证、连接准入和流量配额；官方与自建共用同一镜像 |
 | 2026-11-21 | 计划 | 手机第一版可以批准或驳回计划，所选权限模式受权限上限约束 |
+| 2026-11-21 | 审批时限 | 手机上的工具审批最多等 120 秒 |
+| 2026-11-22 | MR1 | 规范确认，ADR 0334 改为 Accepted；MR2 交给 Codex `gpt-6.2-astra` |
+| 2026-11-22 | 工具链 | MR2 只用 Docker Desktop 构建和测试中继，本机不装 Erlang/Elixir |
 
 2026-11-19 选择的“与桌面相同”按 2026-11-20 的说明收窄为第 5 节的第一版范围，其余功能以后逐项加入。
 
@@ -109,7 +112,7 @@
 | --- | --- | --- |
 | MR0 实测与评估 | 见第 9 节 | 证据写入 `docs/validation/`；ADR 0334 的“Open evidence”逐项有结论 |
 | MR1 协议与安全规范 | 见第 10 节 | 用户确认规范；`docs:check` 通过 |
-| MR2 中继 | Paseo Elixir 中继 v2 的小分支：匿名安装凭证、连接准入、按安装计的连接与流量配额；Docker 镜像；保留 Apache-2.0 许可与修改声明 | 两端转发测试；测试断言中继上只有密文；超出配额被拒绝 |
+| MR2 中继 | Paseo Elixir 中继 v2 的小分支：匿名安装凭证、连接准入、按安装计的连接与流量配额；Docker 镜像；保留 Apache-2.0 许可与修改声明；只在 Docker 容器内构建和测试（见第 11 节） | 两端转发测试；测试断言中继上只有密文；超出配额被拒绝 |
 | MR3 桌面接入与配对 | 经中继的 RACP 传输、二维码配对、设备列表与吊销、权限上限设置、中继开关 | 命令行测试客户端经本地中继驱动真实 OMP 会话（模型用本地脚本化 mock），覆盖审批、停止、断线补发、吊销 |
 | MR4 手机 App 第一版 | Capacitor iOS/Android；第 5 节功能；复用渲染组件；令牌存 Keychain/Keystore 并要求生物识别 | 模拟器和真机对接本地中继；桌面行为不变（桌面全量测试） |
 | MR5 推送网关 | APNs/FCM；推送不带内容 | 推送内容抽检 |
@@ -148,7 +151,7 @@
 
 2026-11-21 完成并复审，结果见 [MR0 证据](validation/Mobile-remote-MR0-20261121.md)（提交 `68cfa932`）。
 
-## 10. MR1 执行说明（交给 Codex）
+## 10. MR1 执行说明（已完成）
 
 分支 `codex/mobile-remote-mr1`，worktree `.worktrees/mobile-remote-mr1`，基于 MR0。只写规范和设计文档，
 不改产品代码，不建中继分支（MR2 做）。规范和 ADR 用英文；规范按 `check-locales.mjs` 的要求同时提供中文对照。
@@ -170,9 +173,33 @@
 验收：`pnpm docs:check` 与 `git diff --check` 通过；结果写入 `docs/validation/Mobile-remote-MR1-<日期>.md`；
 更新看板 R30 和 `HANDOFF.md`。如需调整第 7 节的后续阶段，写明原因。
 
-## 11. 待用户决定
+2026-11-21 完成并复审，结果见 [MR1 证据](validation/Mobile-remote-MR1-20261121.md)（提交 `ce9361ca`）；2026-11-22 用户确认规范。
 
-1. 第 5 节的第一版范围：2026-11-21 加入计划批准，其余按现表进入 MR1；如需调整，在确认 MR1 规范时提出。
-2. Apple 开发者账号、App 名称和包标识（与桌面的应用标识、更新源分开）。
-3. 大陆节点的备案主体和预算；官方中继的配额策略（免费额度、超出后怎么办）。
-4. MR1 规范确认后，ADR 0334 改为 Accepted。
+## 11. MR2 执行说明（交给 Codex）
+
+分支 `codex/mobile-remote-mr2`，worktree `.worktrees/mobile-remote-mr2`，基于 MR1。按第 23 号规范第 1 节实现中继小分支，
+不改桌面和手机代码（MR3、MR4 做）。
+
+1. **代码位置与来源**：把 `getpaseo/paseo-relay@5f4b7636` 受版本控制的文件复制到 `app/apps/relay/`（来源是只读克隆
+   `/tmp/paseo-ref-r30/relay`，先核对提交和工作树干净）。新增 `UPSTREAM.md`，记录上游地址、提交、复制日期和修改过的文件；
+   保留 `LICENSE`；修改过的文件加显著的修改声明（Apache-2.0 第 4 条）。该目录没有 `package.json`，不进入 pnpm 工作区；
+   确认仓库现有检查不受影响。
+2. **按规范第 1 节实现**：
+   - 每次升级都要求并回显子协议 `omp-relay.v1`，只接受 `v=2`；
+   - `POST /v1/installations` 匿名签发安装凭证（限流、只返回一次、`Cache-Control: no-store`、只存哈希），以及凭证轮换和吊销；
+   - 桌面控制和数据连接必须带安装凭证；手机连接不带凭证，按在线路由、安装预算和待握手上限准入；
+   - 每个 connectionId 只允许一对数据连接，重复的拒绝，不能变成广播；
+   - 并发槽（含 15 秒等待）、按安装和来源限制连接尝试频率、双向按实际载荷字节预留与计量、固定 UTC 窗口额度、超额的整条消息在转发前拒绝；关闭消息压缩；
+   - 规范表格中的 HTTP 状态码和 WebSocket 关闭码；
+   - 额度在重连、凭证轮换、进程重启后不重置；额度存储不可用时一律拒绝。MR2 只要求单节点持久实现，多节点共享存储写出设计并标注未实现；
+   - 所有额度可通过环境变量配置，测试用小额度。
+3. **测试**：ExUnit 单元测试，以及 `06-delivery/04-e2e-test-plan.md` 中的 `E2E-MOBILE-relay-route-isolation`、
+   `E2E-MOBILE-relay-quota-accounting`、`E2E-MOBILE-relay-content-blindness`。上游原有测试和 `scripts/ci.sh` 的检查（格式、依赖、测试、release、容器健康与就绪）继续通过。
+4. **只用 Docker**：本机不安装 Erlang/Elixir。用上游锁定的构建镜像（`hexpm/elixir:1.20.2-erlang-29.0.2-…`；与 `.tool-versions` 中 29.0.3 的差异要记录）在容器内运行 `mix` 和测试，构建 release 镜像并跑健康与就绪检查。每条 docker 命令都加 `DOCKER_CONTEXT=desktop-linux`，不执行 `docker context use`，不改用户的 Docker 配置；镜像只打本地标签（如 `omp-relay:mr2-dev`），不推送；只清理自己创建的容器和镜像。Docker Desktop 没有运行时，先做不依赖它的部分，并在证据中写明。
+
+验收：上述测试在容器内通过；`pnpm docs:check` 与 `git diff --check` 通过；结果写入 `docs/validation/Mobile-remote-MR2-<日期>.md`（含镜像 digest、上游与分支提交、依赖锁、命令与退出码）；更新看板 R30 和 `HANDOFF.md`。规范与实现不一致时，先记录差异和原因，再做最小的规范修订。
+
+## 12. 待用户决定
+
+1. Apple 开发者账号、App 名称和包标识（与桌面的应用标识、更新源分开）。
+2. 大陆节点的备案主体和预算；官方中继的配额策略（免费额度、超出后怎么办），MR6 上线前确定。

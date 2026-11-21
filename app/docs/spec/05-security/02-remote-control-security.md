@@ -2,7 +2,7 @@
 
 - Status: Target specification; post-MVP
 - Decision: D373 / ADR 0205, amended by D374 and D375
-- Applies to the SSH and Gateway designs and the proposed OMP mobile binding in ADR 0334.
+- Applies to the SSH and Gateway designs and the OMP mobile binding accepted in ADR 0334.
 - Does not weaken: local MCP, host-core, plugin, or provider-secret boundaries
 
 ## 1. Security goals
@@ -628,3 +628,6 @@ R30/MR1 (2026-11-21, ADR 0334 Proposed) defines the mobile relay trust zone,
 installation quotas, encrypted device pairing and revocation, mandatory OMP
 ceiling, waiter-owned deadlines and audit boundaries. §12.1 records the
 threats and residual risks for this binding.
+
+R30 (2026-11-22): the user accepted ADR 0334 and the MR1 mobile contracts,
+including the 120-second tool-approval maximum. No rule above changed.

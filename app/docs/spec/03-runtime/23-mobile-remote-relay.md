@@ -4,7 +4,7 @@ R30/MR1 specifies the target for MR2–MR4. The desktop runs OMP and owns each s
 runtime binding, tools, credentials and decisions. The Capacitor app controls existing OMP sessions
 through a filtered RACP-WS binding. Both endpoints dial out. Local desktop IPC and the SSH loopback
 binding have their own entry points.
-[ADR 0334 (Proposed)](../../adr/0334-mobile-remote-through-blind-relay.md) ·
+[ADR 0334 (Accepted)](../../adr/0334-mobile-remote-through-blind-relay.md) ·
 [Base RACP contract](19-remote-agent-control-protocol.md) ·
 [Security and threat model](../05-security/02-remote-control-security.md)
 
