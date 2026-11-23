@@ -20,6 +20,8 @@
 | 2026-11-21 | 审批时限 | 手机上的工具审批最多等 120 秒 |
 | 2026-11-22 | MR1 | 规范确认，ADR 0334 改为 Accepted；MR2 交给 Codex `gpt-6.2-astra` |
 | 2026-11-22 | 工具链 | MR2 只用 Docker Desktop 构建和测试中继，本机不装 Erlang/Elixir |
+| 2026-11-23 | MR2 | 复审通过并提交（`85a5dde9`）；保留导入的两个基础镜像，删除临时文件；开始 MR3 |
+| 2026-11-23 | MR3 拆分 | 规划方把 MR3 拆为 MR3a（通道与权限）、MR3b（手机数据）、MR3c（配对与界面），每步单独分支、单独验收 |
 
 2026-11-19 选择的“与桌面相同”按 2026-11-20 的说明收窄为第 5 节的第一版范围，其余功能以后逐项加入。
 
@@ -113,7 +115,9 @@
 | MR0 实测与评估 | 见第 9 节 | 证据写入 `docs/validation/`；ADR 0334 的“Open evidence”逐项有结论 |
 | MR1 协议与安全规范 | 见第 10 节 | 用户确认规范；`docs:check` 通过 |
 | MR2 中继 | Paseo Elixir 中继 v2 的小分支：匿名安装凭证、连接准入、按安装计的连接与流量配额；Docker 镜像；保留 Apache-2.0 许可与修改声明；只在 Docker 容器内构建和测试（见第 11 节） | 两端转发测试；测试断言中继上只有密文；超出配额被拒绝 |
-| MR3 桌面接入与配对 | 经中继的 RACP 传输、二维码配对、设备列表与吊销、权限上限设置、中继开关 | 命令行测试客户端经本地中继驱动真实 OMP 会话（模型用本地脚本化 mock），覆盖审批、停止、断线补发、吊销 |
+| MR3a 通道与权限 | 见第 12 节 | E2E-MOBILE-protected-records、operation-allowlist、owner-settles-approvals、gate-ceiling、turn-control |
+| MR3b 手机数据 | 原生历史分页、子智能体列表与读取、待决计划与按版本批准、追加引导、模型视图、断线重新同步（规范第 5、8 节） | E2E-MOBILE-versioned-plan-decision、resume-and-resync |
+| MR3c 配对与界面 | 配对码与二维码、`connection/pair`、设备列表与吊销、中继选择与同意、权限上限设置界面、多语言（规范第 3、4 节） | E2E-MOBILE-pair-and-revoke；界面组件测试 |
 | MR4 手机 App 第一版 | Capacitor iOS/Android；第 5 节功能；复用渲染组件；令牌存 Keychain/Keystore 并要求生物识别 | 模拟器和真机对接本地中继；桌面行为不变（桌面全量测试） |
 | MR5 推送网关 | APNs/FCM；推送不带内容 | 推送内容抽检 |
 | MR6 官方中继上线 | 前置：中继计量改为按块预扣并按安装分片，去掉每条消息一次同步落盘（MR2 复审发现）；镜像与依赖的分发方式。先上线香港/海外节点；大陆节点完成 ICP 备案和合规审查后再上线 | 吞吐基准达标；部署检查、监控、成本上限 |
@@ -175,7 +179,7 @@
 
 2026-11-21 完成并复审，结果见 [MR1 证据](validation/Mobile-remote-MR1-20261121.md)（提交 `ce9361ca`）；2026-11-22 用户确认规范。
 
-## 11. MR2 执行说明（交给 Codex）
+## 11. MR2 执行说明（已完成）
 
 分支 `codex/mobile-remote-mr2`，worktree `.worktrees/mobile-remote-mr2`，基于 MR1。按第 23 号规范第 1 节实现中继小分支，
 不改桌面和手机代码（MR3、MR4 做）。
@@ -199,7 +203,21 @@
 
 验收：上述测试在容器内通过；`pnpm docs:check` 与 `git diff --check` 通过；结果写入 `docs/validation/Mobile-remote-MR2-<日期>.md`（含镜像 digest、上游与分支提交、依赖锁、命令与退出码）；更新看板 R30 和 `HANDOFF.md`。规范与实现不一致时，先记录差异和原因，再做最小的规范修订。
 
-## 12. 待用户决定
+2026-11-23 完成并复审，结果见 [MR2 证据](validation/Mobile-remote-MR2-20261122.md)（提交 `85a5dde9`）。复审发现计量路径每条消息一次同步落盘，已列为 MR6 前置条件。
+
+## 12. MR3a 执行说明（交给 Codex）
+
+分支 `codex/mobile-remote-mr3a`，worktree `.worktrees/mobile-remote-mr3a`，基于 MR2。只做第 23 号规范第 1、2、4、5、6、7 节中下列部分；配对界面和新的数据操作留给 MR3c、MR3b。代码放在新的模块里，不依赖 R12 计划删除的 `electron/main/remote/` 与 `apps/pi-host`，也不往 `electron/main/index.ts` 等大模块里堆逻辑。
+
+1. **加密通道包**：新建工作区包（如 `packages/mobile-relay`），引入固定提交 `getpaseo/paseo@1c479d7b` 的 `packages/relay/src/noise` 状态机和受保护记录编解码，保留 Apache-2.0 许可并标明修改；只保留受保护模式，使用本项目 prologue，依赖 `@noble/*` 2.4.0。测试必须逐字节通过固定 fixture 的两组公开用例和规范第 2 节的 6 项项目已知答案，并覆盖篡改、重放、反射、乱序、截断、超长和降级。
+2. **桌面连中继**：Electron 主进程中的新模块实现控制连接与数据连接（规范第 1 节）、安装凭证签发与轮换、只连用户选定的中继。中继开关默认关闭，本阶段只用设置项或测试配置开启，不做界面。安装凭证和桌面静态私钥用 `safeStorage` 加密保存（参照 `remote-host-registry.ts` 的做法），不写入日志。
+3. **通道内认证与操作白名单**：握手后的 `auth` 前导记录经 `DeviceTokenAuthenticator` 与 `RacpServer.accept` 接入；按规范第 5 节在分发前执行手机操作白名单（含 owner），本阶段的设备凭证可由测试直接写入凭证存储。
+4. **权限上限**（规范第 7 节）：经中继的设备一律受上限约束，默认 `ask`；修复 MR0 发现的两处问题（配对设备默认豁免；`agent-ipc.ts` 调用 `ompSessions.prompt` 时不传 `permissionMode`），在 `packages/omp-runtime/extensions/omp-desktop-gate.ts` 的实际工具门执行，覆盖排队、重试和恢复路径；用真实工具证明更宽松的会话设置下手机发起的回合仍被拦截。如需修改 OMP 核心，停下说明，不要自行打补丁。
+5. **审批唯一终态**（规范第 6 节）：桌面和手机共用实际等待方发布的结果；桌面先答时手机卡片立即结算；工具审批最长 120 秒；重复回答返回已存结果。
+
+验证：单元测试；以及用命令行测试客户端经本地中继（Docker 中的 `omp-relay:mr2-dev`，`DOCKER_CONTEXT=desktop-linux`）驱动真实 OMP 运行时和本地脚本化模型，完成上表 5 个 E2E 场景；桌面现有相关测试不回归。不调用付费模型。结果写入 `docs/validation/Mobile-remote-MR3a-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
+
+## 13. 待用户决定
 
 1. Apple 开发者账号、App 名称和包标识（与桌面的应用标识、更新源分开）。
 2. 大陆节点的备案主体和预算；官方中继的配额策略（免费额度、超出后怎么办），MR6 上线前确定。

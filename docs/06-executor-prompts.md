@@ -189,6 +189,26 @@ pnpm docs:check 与 git diff --check 通过；结果写入 docs/validation/Mobil
 更新看板 R30 和 HANDOFF.md。
 ```
 
+## 手机远程 MR3a：通道与权限（R30）
+
+```text
+请在 worktree .worktrees/mobile-remote-mr3a（分支 codex/mobile-remote-mr3a）执行 R30 的 MR3a。
+不要切换到其他分支，不要在根目录检出或 main 上工作。
+
+先阅读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md（重点第 12 节）、
+app/docs/spec/03-runtime/23-mobile-remote-relay.md 第 1、2、4、5、6、7 节、
+docs/validation/Mobile-remote-MR0-20261121.md、app/AGENTS.md 及所改目录的 AGENTS.md。
+
+按规划第 12 节实现加密通道包、桌面连中继、通道内认证与白名单、强制权限上限、
+审批唯一终态。不做配对界面和新的数据操作。不改 OMP 核心，不依赖 electron/main/remote/
+与 apps/pi-host。中继用本地 Docker 中的 omp-relay:mr2-dev（DOCKER_CONTEXT=desktop-linux）。
+不调用付费模型，不提交、推送，不启动其他代理。
+
+验收：单元测试；命令行测试客户端经本地中继驱动真实 OMP 运行时和本地脚本化模型，
+完成 5 个 E2E-MOBILE 场景；桌面相关测试不回归；结果写入
+docs/validation/Mobile-remote-MR3a-<日期>.md，更新看板 R30 和 HANDOFF.md。
+```
+
 ## 每轮结束时要求模型回答
 
 ```text

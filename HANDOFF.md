@@ -31,12 +31,17 @@ R17–R22 与 0.1.7 版本面（`codex/release-017`）已随 0.1.7 发布并入 
 - R27 `codex/upstream-p1-port`（`.worktrees/upstream-p1-port`）：用户 2026-11-14 要求对比 PI-Desktop 上游并直接完成推荐项。已移植 22 个提交并验证（[证据](docs/validation/Upstream-PI-Desktop-port-20261116.md)），用户 2026-11-16 决定并入，已快进并入本地 `main`（未推送）。未移植 7 项：最近使用的模型、更新提示可关闭、无密钥自定义端点需要用户决定；公式按 TeX 复制、`path:line` 跳行需单独任务；两项芯片换行在本仓库不适用。
 - R28 `codex/file-line-jump`（`.worktrees/file-line-jump`）：用户 2026-11-16 要求补上 R27 未移植的 `path:line` 跳到指定行。已实现并验证（[证据](docs/validation/File-ref-line-jump-20261116.md)），用户 2026-11-16 决定并入并推送，已快进并入 `main` 并推送（`1907fc0b`）。
 - R29 `codex/update-dismiss`（`.worktrees/update-dismiss`）：用户 2026-11-16 选择先做 R27 列出的“更新提示可关闭”。已实现并验证（[证据](docs/validation/Update-dismiss-20261117.md)），未并入 `main`。与上游的差异：显式检查更新会清除关闭记录（本仓库设置页没有下载按钮）；macOS 上已交给 Squirrel 的更新无法撤回。
-- R30 手机远程控制采用方案 A，ADR 0334 于 2026-11-22 改为 Accepted。各阶段分支依次叠加：规划 `codex/mobile-remote-plan`（`9569d1c9`）、MR0 实测 `codex/mobile-remote-mr0`（`68cfa932`）、MR1 规范 `codex/mobile-remote-mr1`（`ce9361ca`，第 23 号运行时规范、安全规范与威胁模型、13 个 E2E 场景），均已复审提交，未推送。MR2 的单节点中继候选与测试位于 `codex/mobile-remote-mr2` 的 `app/apps/relay/`，尚未提交。2026-11-23 在 Docker Desktop 20.10.17 验收通过，容器内 ExUnit 120/120，三个中继 E2E、release 探针和重启额度保持均通过。Cowboy 2.21.0、cowlib 2.22.0、Ranch 2.2.1 的依赖审计无豁免。待用户复审后进入 MR3。[MR2 验证记录](docs/validation/Mobile-remote-MR2-20261122.md) · [规划](docs/08-mobile-remote-plan.md) · [ADR 0334](app/docs/adr/0334-mobile-remote-through-blind-relay.md) · [MR0 实测记录](docs/validation/Mobile-remote-MR0-20261121.md) · [MR1 规范证据](docs/validation/Mobile-remote-MR1-20261121.md)
+- R30 手机远程控制采用方案 A，ADR 0334 于 2026-11-22 改为 Accepted。各阶段分支依次叠加，均已复审提交、未推送：规划 `codex/mobile-remote-plan`（`9569d1c9`）、MR0 实测 `codex/mobile-remote-mr0`（`68cfa932`）、MR1 规范 `codex/mobile-remote-mr1`（`ce9361ca`）、MR2 中继 `codex/mobile-remote-mr2`（`85a5dde9`，`app/apps/relay/`，Docker CI 120/120，本地镜像 `omp-relay:mr2-dev`）。MR2 复审发现计量路径每条消息一次同步落盘，已列为 MR6 前置条件。MR3a（通道与权限）交给 Codex `gpt-6.2-astra`，在 `codex/mobile-remote-mr3a`（`.worktrees/mobile-remote-mr3a`）上执行，结果待复审。[规划](docs/08-mobile-remote-plan.md) · [ADR 0334](app/docs/adr/0334-mobile-remote-through-blind-relay.md) · [MR1 规范证据](docs/validation/Mobile-remote-MR1-20261121.md) · [MR2 证据](docs/validation/Mobile-remote-MR2-20261122.md)
 
 发版方式：正式版按 `v<版本>` 发布并推送更新源；同版本修订按 `0.1.4+<名称>.<完整源码 SHA>` 发布，原稳定标签与
 资产保持不变，已安装用户需手动覆盖。固定 `release-check-*` 远端候选整轮通过、用户本地测试确认后才由
 `publish-*` 控制标签晋升原始制品。
 2026-10-22 修复分支的原始过程记录见 [docs/history/fix-branch-notes-20261022.md](docs/history/fix-branch-notes-20261022.md)。
+
+## 2026-11-23 用户决定
+
+1. MR2 复审通过（`85a5dde9`），开始 MR3；规划方将 MR3 拆为 MR3a（通道与权限）、MR3b（手机数据）、MR3c（配对与界面）。
+2. 保留 Docker 中导入的 `hexpm/elixir` 与 `debian:bookworm-slim` 基础镜像，删除 MR2 的临时文件。
 
 ## 2026-11-22 用户决定
 
