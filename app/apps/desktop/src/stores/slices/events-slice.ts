@@ -14,11 +14,13 @@ import { createFrameBatcher } from "../../lib/frame-batcher";
 import {
   clearSessionAsks,
   enqueueAsk,
+  removeAsk,
   removeAskForToolCall,
 } from "../../lib/pending-asks";
 import {
   clearSessionPermissions,
   enqueuePermission,
+  removePermission,
   removePermissionForToolCall,
 } from "../../lib/pending-permissions";
 import {
@@ -397,6 +399,14 @@ export function createEventsSlice({
         void flushPendingSessionConfiguration(envelope.sessionId);
       }
 
+      if (event.type === "tool_permission_settled") {
+        set(state => ({ pendingPermissions: removePermission(state.pendingPermissions, envelope.sessionId, event.requestId) }));
+        return;
+      }
+      if (event.type === "asktool_settled") {
+        set(state => ({ pendingAsks: removeAsk(state.pendingAsks, envelope.sessionId, event.requestId) }));
+        return;
+      }
       if (envelope.sessionId !== get().activeSessionId) {
         runtime.cacheBackgroundTranscriptEvent(envelope);
         if (event.type === "tool_end") {

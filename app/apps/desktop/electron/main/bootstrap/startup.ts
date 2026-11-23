@@ -1,4 +1,5 @@
-import { app, BrowserWindow, crashReporter, Menu } from "electron";
+import { createMobileRelayService } from "../mobile-relay/service";
+import { app, BrowserWindow, crashReporter, Menu, safeStorage } from "electron";
 import { createScheduledRunner } from "../runtime/scheduled-runner";
 import {
   APP_NAME,
@@ -199,7 +200,11 @@ export function registerApplicationStartup(deps: StartupDependencies): void {
     // This product runs local OMP only. Do not restore or connect Pi hosts.
     state.backendRouter = null;
     setActiveRemoteHostsBoot(null);
+    const mobileRelay = createMobileRelayService({ dataDir, getHost, storage: safeStorage,
+      report: () => logger.app("runtime", "warn", "mobile relay unavailable") });
+    app.once("before-quit", () => mobileRelay.close());
     state.agentHostBridge = createAgentHostBridge({
+      relayAuthority: mobileRelay.authorize,
       invoke: invokeIpc,
       channels: IPC.invoke,
       getHost,
@@ -247,7 +252,8 @@ export function registerApplicationStartup(deps: StartupDependencies): void {
     if (!bootError && state.agentHostBridge) {
       // Restore the persisted turn queue now that host-core answers. Restored
       // entries stay held until a controller attaches (D375).
-      state.agentHostBridge.agentHost.start().catch((error) => {
+      const agentHost = state.agentHostBridge.agentHost;
+      void agentHost.start().then(() => mobileRelay.start(agentHost)).catch((error) => {
         logger.app("runtime", "warn", "agent host queue restore failed", {
           data: String(error),
         });

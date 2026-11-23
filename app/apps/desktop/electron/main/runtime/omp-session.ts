@@ -145,6 +145,7 @@ export type OmpHostTurnLifecycle = {
 };
 
 export type OmpSessionBridgeOptions = {
+  mobileEnabled?: () => boolean;
   resolveExecutionRoot?: (sessionId: string, projectDirectory: string) => Promise<string>;
   /**
    * Create a fresh supervisor per session (M4: one runtime per session). The
@@ -347,6 +348,7 @@ export type OmpSessionStatus = {
 };
 
 export type OmpPromptResult = {
+  permissionMode?: DesktopPermissionMode;
   accepted: boolean;
   /** The live generation identity (`omp-turn:…`), never a host id. */
   turnId: string;
@@ -355,6 +357,8 @@ export type OmpPromptResult = {
 };
 
 export type OmpPromptInput = {
+  permissionMode?: DesktopPermissionMode;
+  recheckCeiling?: () => Promise<DesktopPermissionMode>;
   sessionId: string;
   content: string;
   /** An explicitly selected desktop skill must have its loader for this turn. */
@@ -766,7 +770,7 @@ export type OmpSessionBridge = {
   withIdleRuntimes<T>(operation: () => Promise<T>): Promise<T>;
   isCurrentTurn(sessionId: string, turnId: string): boolean;
   /** Re-emit the dialogs still awaiting an answer; returns how many. */
-  resurfaceOpenRequests(): number;
+  resurfaceOpenRequests(sessionId?: string): number;
   hasPendingRequest(requestId: string): boolean;
   hasKnownRequest(requestId: string): boolean;
   workingDirectory(sessionId: string): string | null;
@@ -813,7 +817,10 @@ export type SubagentStopResult = {
 
 const REFUSAL = ErrorCodes.ENGINE_CAPABILITY_UNAVAILABLE;
 
-type PendingDialog = { request: OmpUiRequest; sessionId: string; generation: number };
+import { narrowerPermissionMode } from "@pi-desktop/shared";
+import { OMP_APPROVAL_OPTIONS } from "@pi-desktop/omp-runtime";
+
+type PendingDialog = { request: OmpUiRequest; sessionId: string; generation: number; raisedAt: number; mobile: boolean; expiresAt?: number; timer?: ReturnType<typeof setTimeout> };
 
 /**
  * One desktop session's runtime and the bookkeeping that answers its dialogs.
@@ -823,6 +830,7 @@ type PendingDialog = { request: OmpUiRequest; sessionId: string; generation: num
  * another session's pending state, process or working directory.
  */
 class SessionEntry {
+  private readonly mobileEnabled?: () => boolean;
   private preparingPrompt = false;
   private readonly refreshRuntimeConfiguration: OmpSessionBridgeOptions["refreshRuntimeConfiguration"];
   private readonly resolveThinkingLevel: OmpSessionBridgeOptions["resolveThinkingLevel"];
@@ -843,6 +851,28 @@ class SessionEntry {
     const open = [...this.approvalRequests.values(), ...this.askRequests.values()];
     for (const dialog of open) this.surfaceUiRequest(dialog.request, dialog.sessionId, dialog.generation);
     return open.length;
+  }
+
+  expirePermission(id: string): boolean {
+    const wait = this.approvalRequests.get(id);
+    if (!wait || wait.expiresAt === undefined || this.now() < wait.expiresAt) return false;
+    const result = this.activeRunner()?.resolveUiRequest(id, "deny", { sessionId: wait.sessionId, generation: wait.generation });
+    this.finishPermission(id, result?.ok ? "expired" : "canceled");
+    return true;
+  }
+
+  finishPermission(id: string, status: "resolved" | "expired" | "canceled", decision?: OmpUiDecision): void {
+    const dialog = this.approvalRequests.get(id);
+    clearTimeout(dialog?.timer);
+    this.approvalRequests.delete(id);
+    this.generations.delete(id);
+    if (dialog?.mobile || this.mobileEnabled?.()) this.emitAgentEvent({ sessionId: this.sessionId, ts: this.now(), event: { type: "tool_permission_settled", requestId: id, status, decision } });
+  }
+
+  finishInput(id: string, status: "resolved" | "canceled", dialog = this.askRequests.get(id)): void {
+    this.askRequests.delete(id);
+    this.generations.delete(id);
+    if (dialog?.mobile || this.mobileEnabled?.()) this.emitAgentEvent({ sessionId: this.sessionId, ts: this.now(), event: { type: "asktool_settled", requestId: id, status } });
   }
 
   async steer(content: string, expectedTurnId: string, userMessageId?: string | null, requiresSkill = false, images: readonly OmpPromptImage[] = []): Promise<{ accepted: true; turnId: string }> {
@@ -1044,6 +1074,7 @@ class SessionEntry {
   readonly generations = new Map<string, number>();
 
   constructor(deps: {
+    mobileEnabled?: () => boolean;
     sessionId: string;
     projectDirectory: string;
     executionDirectory?: string;
@@ -1087,6 +1118,7 @@ class SessionEntry {
     this.projectDirectory = deps.projectDirectory;
     this.executionDirectory = deps.executionDirectory ?? deps.projectDirectory;
     this.supervisor = deps.supervisor;
+    this.mobileEnabled = deps.mobileEnabled;
     this.emitAgentEvent = deps.emitAgentEvent;
     this.recordLiveRow = deps.recordLiveRow;
     this.notePromptUserRow = deps.notePromptUserRow;
@@ -1413,8 +1445,9 @@ class SessionEntry {
       },
       onUiRequest: (request, info) => this.surfaceUiRequest(request, info.sessionId, info.generation),
       onUiClosed: (requestId, reason) => {
-        this.approvalRequests.delete(requestId);
-        this.askRequests.delete(requestId);
+        const approval = this.approvalRequests.get(requestId);
+        if (approval) this.finishPermission(requestId, approval.expiresAt !== undefined && this.now() >= approval.expiresAt ? "expired" : "canceled");
+        if (this.askRequests.has(requestId)) this.finishInput(requestId, "canceled");
         this.generations.delete(requestId);
         this.logger?.app("omp", "info", "omp dialog closed", { data: { requestId, reason } });
       },
@@ -1625,8 +1658,19 @@ class SessionEntry {
 
   surfaceUiRequest(request: OmpUiRequest, sessionId: string, generation: number): void {
     const ts = this.now();
+    const dialog = this.approvalRequests.get(request.frameId) ?? this.askRequests.get(request.frameId) ??
+      { request, sessionId, generation, raisedAt: ts, mobile: false } as PendingDialog;
+    dialog.mobile ||= this.mobileEnabled?.() === true;
+    const turnId = this.runner?.status().currentTurnId ?? this.hostTurn?.hostTurnId ?? undefined;
     this.generations.set(request.frameId, generation);
     if (request.kind === "approval") {
+      this.approvalRequests.set(request.frameId, dialog);
+      if (dialog.mobile && dialog.expiresAt === undefined) {
+        dialog.expiresAt = dialog.raisedAt + Math.max(0, Math.min(120_000, request.timeoutMs ?? 120_000));
+        if (this.expirePermission(request.frameId)) return;
+        dialog.timer = setTimeout(() => this.expirePermission(request.frameId), dialog.expiresAt - ts);
+        dialog.timer.unref?.();
+      }
       const descriptor = request.descriptor;
       const permission: ToolPermissionRequest = {
         requestId: request.frameId,
@@ -1637,13 +1681,17 @@ class SessionEntry {
         risk: this.riskForApproval(request),
         reason: descriptor?.reason ?? request.title,
       };
-      this.approvalRequests.set(request.frameId, { request, sessionId, generation });
+      if (dialog.expiresAt !== undefined) {
+        permission.expiresAt = new Date(dialog.expiresAt).toISOString();
+        permission.allowSession = request.source === "gate" && request.options.includes(OMP_APPROVAL_OPTIONS[1]);
+      }
       this.rememberRequest(request.frameId, "approval");
-      this.emitAgentEvent({ sessionId, ts, event: { type: "tool_permission_request", request: permission } });
+      this.emitAgentEvent({ sessionId, ts, turnId, event: { type: "tool_permission_request", request: permission } });
       return;
     }
     if (request.kind === "question" && request.method === "select") {
       const ask: AskToolRequest = {
+        ...(dialog.mobile ? { expiresAt: request.timeoutMs === undefined ? null : new Date(dialog.raisedAt + request.timeoutMs).toISOString() } : {}),
         requestId: request.frameId,
         sessionId,
         toolCallId: request.frameId,
@@ -1656,25 +1704,27 @@ class SessionEntry {
           allowCustom: offersFreeText(request.options),
         }],
       };
-      this.askRequests.set(request.frameId, { request, sessionId, generation });
+      this.askRequests.set(request.frameId, dialog);
       this.rememberRequest(request.frameId, "ask");
-      this.emitAgentEvent({ sessionId, ts, event: { type: "asktool_request", request: ask } });
+      this.emitAgentEvent({ sessionId, ts, turnId, event: { type: "asktool_request", request: ask } });
       return;
     }
     if (request.kind === "question" && request.method === "confirm") {
       const ask: AskToolRequest = {
+        ...(dialog.mobile ? { expiresAt: request.timeoutMs === undefined ? null : new Date(dialog.raisedAt + request.timeoutMs).toISOString() } : {}),
         requestId: request.frameId,
         sessionId,
         toolCallId: request.frameId,
         questions: [{
           question: [request.title, request.message].filter(Boolean).join("\n\n"),
           options: ["Yes", "No"],
+          ...(dialog.mobile ? { allowCustom: false } : {}),
           multiSelect: false,
         }],
       };
-      this.askRequests.set(request.frameId, { request, sessionId, generation });
+      this.askRequests.set(request.frameId, dialog);
       this.rememberRequest(request.frameId, "ask");
-      this.emitAgentEvent({ sessionId, ts, event: { type: "asktool_request", request: ask } });
+      this.emitAgentEvent({ sessionId, ts, turnId, event: { type: "asktool_request", request: ask } });
       return;
     }
     this.logger?.app("omp", "warn", "unsupported OMP dialog", {
@@ -1715,6 +1765,8 @@ class SessionEntry {
     userMessageId?: string | null,
     requiresSkill = false,
     images: readonly OmpPromptImage[] = [],
+    ceiling?: DesktopPermissionMode,
+    recheckCeiling?: OmpPromptInput["recheckCeiling"],
   ): Promise<OmpPromptResult> {
     this.assertOpen();
     this.assertNotCompacting();
@@ -1729,6 +1781,12 @@ class SessionEntry {
     // restores). Reading first also means a host row that cannot be read
     // refuses the prompt before any runtime is started.
     const policy = this.sessionPolicy ? await this.readSessionPolicy() : null;
+    if (ceiling !== undefined) {
+      if (!policy || !["ask", "accept-edits", "auto"].includes(ceiling)) {
+        throw this.stateRefusal("cannot attest a remote permission ceiling");
+      }
+      policy.permissionMode = narrowerPermissionMode(policy.permissionMode, ceiling);
+    }
     if (this.agentPresentationReset) await this.agentPresentationReset;
     if (policy && policy.mode === "agent" && this.lastPromptMode !== null && this.lastPromptMode !== "agent") {
       await this.ensureAgentPresentationReset();
@@ -1809,14 +1867,15 @@ class SessionEntry {
     const admission: OmpTurnAdmission | undefined =
       policy && this.nativeSessionId
         ? {
-            v: 1,
+            v: ceiling ? 2 : 1,
             nativeSessionId: this.nativeSessionId,
             mode: policy.mode,
             permissionMode: policy.permissionMode,
             hostTools: runtimeState.hostTools,
-            grants: [...this.sessionGrants()],
+            grants: ceiling ? [] : [...this.sessionGrants()],
           }
         : undefined;
+    if (ceiling && !admission) throw this.stateRefusal("remote prompt has no gate admission");
     // The durable host turn is opened here — the single place any OMP prompt
     // gets one, for the regular user entry and the approved-plan execution
     // entry alike. As late as possible: every step that can refuse the prompt
@@ -1888,10 +1947,14 @@ class SessionEntry {
       // desktop announced (the renderer painted it), and a later durable read
       // must be able to name it even when the re-key echo was missed.
       if (userMessageId) this.notePromptUserRow(userMessageId);
-      started = await runner.prompt(
-        content,
-        admission ? { admission, hostTurnId, userMessageId, images } : { hostTurnId, userMessageId, images },
-      );
+      const recheckAdmission = recheckCeiling && admission ? async () => {
+        const current = await this.readSessionPolicy();
+        const maximum = narrowerPermissionMode(current.permissionMode, await recheckCeiling());
+        if (current.mode !== admission.mode || narrowerPermissionMode(maximum, admission.permissionMode) !== admission.permissionMode) {
+          throw this.stateRefusal("relay policy changed during gate admission");
+        }
+      } : undefined;
+      started = await runner.prompt(content, { admission, recheckAdmission, hostTurnId, userMessageId, images });
     } catch (error) {
       // The runner refused or the transport failed. This path owns the host
       // turn it just opened: a stop that raced the begin settles it as
@@ -1909,7 +1972,7 @@ class SessionEntry {
     }
     this.admittedTurnPolicy =
       started.accepted && policy ? { turnId: started.turnId, mode: policy.mode } : null;
-    return { accepted: started.accepted, turnId: started.turnId, hostTurnId };
+    return { accepted: started.accepted, turnId: started.turnId, hostTurnId, ...(ceiling && policy ? { permissionMode: policy.permissionMode } : {}) };
     } finally {
       this.preparingPrompt = false;
     }
@@ -2407,6 +2470,7 @@ class SessionEntry {
     // refused, not allowed to build a fresh runtime that the bridge then
     // forgets when it deletes the entry after a "successful" reclaim.
     this.closeAdmission();
+    for (const pending of this.approvalRequests.values()) clearTimeout(pending.timer);
     this.approvalRequests.clear();
     this.askRequests.clear();
     this.generations.clear();
@@ -2713,6 +2777,7 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
       projectDirectory: spec.projectDirectory,
       executionDirectory: spec.executionDirectory,
       supervisor,
+      mobileEnabled: options.mobileEnabled,
       emitAgentEvent: options.emitAgentEvent,
       recordLiveRow: noteLiveRow,
       notePromptUserRow: (messageId) => notePromptLiveRow(spec.sessionId, messageId),
@@ -2769,7 +2834,7 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
     if (memoryMaintenance) await waitForMemoryMaintenance();
     const entry = entryFor(spec);
     try {
-      return await entry.prompt(gate, spec, input.content, input.onHostTurnBound, input.userMessageId ?? null, input.requiresSkill, input.images ?? []);
+      return await entry.prompt(gate, spec, input.content, input.onHostTurnBound, input.userMessageId ?? null, input.requiresSkill, input.images ?? [], input.permissionMode, input.recheckCeiling);
     } finally {
       wakeQueueIfIdle(entry);
     }
@@ -3185,14 +3250,21 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
       if (entry.askRequests.has(requestId)) {
         return { ok: false, reason: "wrong-kind", detail: "this id belongs to a question, not a tool approval" };
       }
-      entry.approvalRequests.delete(requestId);
-      entry.generations.delete(requestId);
+      if (entry.expirePermission(requestId)) return { ok: false, reason: "stale", detail: "approval expired" };
+      if (decision === "allow-session" && pending.request.kind === "approval" &&
+          pending.request.source === "gate" && !pending.request.options.includes(OMP_APPROVAL_OPTIONS[1])) {
+        return { ok: false, reason: "refused", detail: "session grant is unavailable" };
+      }
       const runner = entry.activeRunner();
-      if (!runner) return { ok: false, reason: "unknown", detail: "no OMP session is running" };
+      if (!runner) {
+        entry.finishPermission(requestId, "canceled");
+        return { ok: false, reason: "unknown", detail: "no OMP session is running" };
+      }
       const result = runner.resolveUiRequest(requestId, decision, {
         sessionId: pending.sessionId,
         generation: pending.generation,
       });
+      entry.finishPermission(requestId, result.ok ? "resolved" : "canceled", result.ok ? decision : undefined);
       if (!result.ok) {
         return { ok: false, reason: result.reason === "stale" ? "stale" : result.reason === "duplicate" ? "duplicate" : "refused", detail: result.detail ?? "the runtime refused the decision" };
       }
@@ -3248,9 +3320,10 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
       const chosen = first?.[0] ?? "";
       const runner = entry.activeRunner();
       const cancel = (reason: string): OmpResolution => {
-        if (runner) runner.cancelUiRequest(resolution.requestId, reason);
         entry.askRequests.delete(resolution.requestId);
-        entry.generations.delete(resolution.requestId);
+        const delivered = runner?.cancelUiRequest(resolution.requestId, reason);
+        entry.finishInput(resolution.requestId, delivered && reason === "the user skipped the question" ? "resolved" : "canceled", pending);
+        if (!delivered) return { ok: false, reason: "stale", detail: "the runtime did not receive the answer" };
         return { ok: true, outcome: "cancelled" };
       };
       if (!first || first.length === 0 || !chosen) {
@@ -3263,12 +3336,11 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
         if (chosen !== "Yes" && chosen !== "No") {
           return cancel("the confirmation was dismissed");
         }
-        entry.askRequests.delete(resolution.requestId);
-        entry.generations.delete(resolution.requestId);
         const result = runner.resolveUiRequest(resolution.requestId, chosen === "Yes" ? "allow-once" : "deny", {
           sessionId: pending.sessionId,
           generation: pending.generation,
         });
+        entry.finishInput(resolution.requestId, result.ok ? "resolved" : "canceled");
         return result.ok ? { ok: true, outcome: "answered" } : { ok: false, reason: "refused", detail: result.detail ?? "the runtime refused the answer" };
       }
       const offered = pending.request.options ?? [];
@@ -3278,13 +3350,12 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
       if (typed && !offersFreeText(offered)) {
         return cancel("the answer is not one of the options this dialog can return");
       }
-      entry.askRequests.delete(resolution.requestId);
-      entry.generations.delete(resolution.requestId);
       const result = runner.resolveUiRequest(resolution.requestId, "allow-once", {
         sessionId: pending.sessionId,
         generation: pending.generation,
         ...(typed ? { freeText: chosen } : { value: chosen }),
       });
+      entry.finishInput(resolution.requestId, result.ok ? "resolved" : "canceled");
       return result.ok ? { ok: true, outcome: "answered" } : { ok: false, reason: "refused", detail: result.detail ?? "the runtime refused the answer" };
     }
     for (const entry of entries.values()) {
@@ -3561,7 +3632,8 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
     hasKnownRequest,
     workingDirectory,
     projectDirectory: (sessionId) => entryOf(sessionId)?.projectDirectory ?? null,
-    resurfaceOpenRequests: () => {
+    resurfaceOpenRequests: (sessionId?: string) => {
+      if (sessionId !== undefined) return entryOf(sessionId)?.resurfaceOpenRequests() ?? 0;
       let count = 0;
       for (const entry of entries.values()) count += entry.resurfaceOpenRequests();
       return count;

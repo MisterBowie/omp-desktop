@@ -48,6 +48,7 @@ type HostLike = {
 
 export type AgentHostBridgeOptions = {
   invoke: IpcInvoke;
+  relayAuthority?: import("@pi-desktop/agent-host").RelayAuthority;
   channels: typeof IPC.invoke;
   getHost: () => HostLike | null;
   /** Runtime-side busy state the event stream cannot see (active turn map,
@@ -86,20 +87,8 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
     async prompt(request: TurnStartRequest) {
       try {
         const summary = await sessions.get(request.sessionId);
-        // A per-turn ceiling that would WIDEN the session's stored mode is a
-        // real escalation attempt — e.g. a remote viewer whose principal is
-        // subject to `remoteMaxPermissionMode: "ask"` should never be able to
-        // run a turn at `auto`. Refuse before the sidecar sees the request.
-        //
-        // A NARROWER ceiling (or the same mode) is safe to accept: it can only
-        // reduce what the turn is allowed to do. The runtime still uses the
-        // session's stored mode when it enforces tool decisions, so a narrower
-        // request is not yet honoured turn-locally — that is the R1 leftover
-        // waiting on host-core to accept a `permissionMode` override on
-        // `session.beginTurn`. We plumb the parameter end-to-end anyway so the
-        // enforcement gate can flip on without another wire change.
         if (
-          summary &&
+          !request.principal.relay && summary &&
           summary.permissionMode !== request.effectivePermissionMode &&
           isWidening(summary.permissionMode, request.effectivePermissionMode)
         ) {
@@ -115,7 +104,7 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
           );
         }
         const permissionModeOverride =
-          summary && summary.permissionMode !== request.effectivePermissionMode
+          request.principal.relay || (summary && summary.permissionMode !== request.effectivePermissionMode)
             ? request.effectivePermissionMode
             : undefined;
         const result = (await options.invoke(options.channels.agentPrompt, [
@@ -124,10 +113,12 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
             content: request.content,
             ...(request.sessionMessageId ? { sessionMessageId: request.sessionMessageId } : {}),
             ...(request.attachments ? { attachments: request.attachments } : {}),
+            ...(request.principal.relay ? { relayOrigin: request.principal.relay } : {}),
             ...(permissionModeOverride ? { permissionMode: permissionModeOverride } : {}),
           },
-        ])) as { accepted?: boolean; turnId: string };
-        return { turnId: result.turnId };
+        ])) as { accepted?: boolean; turnId: string; permissionMode?: RacpPermissionMode };
+        if (request.principal.relay && !result.permissionMode) throw new RacpError("FORBIDDEN", "missing OMP gate admission");
+        return { turnId: result.turnId, ...(result.permissionMode ? { permissionMode: result.permissionMode } : {}) };
       } catch (error) {
         if (request.sessionMessageId) {
           try {
@@ -172,8 +163,8 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
         return { accepted: false };
       }
     },
-    async stop(sessionId: string) {
-      const result = (await options.invoke(options.channels.agentStop, [{ sessionId }])) as
+    async stop(sessionId: string, turnId?: string) {
+      const result = (await options.invoke(options.channels.agentStop, [{ sessionId, ...(turnId ? { turnId } : {}) }])) as
         | { requested?: boolean }
         | undefined;
       return { requested: result?.requested ?? true };
@@ -188,7 +179,11 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
       }
     },
     async respondInput(resolution: AskToolResolution) {
-      await options.invoke(options.channels.askToolResolve, [resolution]);
+      const result = await options.invoke(options.channels.askToolResolve, [resolution]) as { alreadyResolved?: boolean } | undefined;
+      return { alreadyResolved: result?.alreadyResolved === true };
+    },
+    async resurfaceRequests(sessionId: string) {
+      await options.invoke(options.channels.ompResurfaceOpenRequests, [sessionId]);
     },
     isBusy(sessionId: string) {
       return options.isSessionBusy?.(sessionId) ?? false;
@@ -199,7 +194,8 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
     async resolveTool(requestId, decision) {
       resolvingViaModule.add(requestId);
       try {
-        await options.invoke(options.channels.toolResolvePermission, [{ requestId, decision }]);
+        const result = await options.invoke(options.channels.toolResolvePermission, [{ requestId, decision }]) as { alreadyResolved?: boolean } | undefined;
+        return { alreadyResolved: result?.alreadyResolved === true };
       } finally {
         resolvingViaModule.delete(requestId);
       }
@@ -241,6 +237,7 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
 
   const agentHost = new AgentHost({
     runtime,
+    relayAuthority: options.relayAuthority,
     sessions,
     approvals,
     queueStore,
@@ -322,6 +319,7 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
 
   return {
     agentHost,
+    recheckRelay: options.relayAuthority,
     queue,
     /** A ledger stores the actual durable turn, which can differ from a queue ID. */
     async interruptSessionMessage(sessionId: string, turnId: string): Promise<boolean> {

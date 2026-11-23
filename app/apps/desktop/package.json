@@ -41,6 +41,7 @@
     "@pi-desktop/agent-runtime": "workspace:*",
     "@pi-desktop/host-runtime": "workspace:*",
     "@pi-desktop/i18n": "workspace:*",
+    "@pi-desktop/mobile-relay": "workspace:*",
     "@pi-desktop/omp-runtime": "workspace:*",
     "@pi-desktop/plugin-devkit": "workspace:*",
     "@pi-desktop/plugin-sdk": "workspace:*",

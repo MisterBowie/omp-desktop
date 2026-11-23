@@ -108,6 +108,11 @@ function check<T extends Type.TSchema>(schema: T, params: unknown): Type.Static<
   return params;
 }
 
+function catalog<T>(port: T | undefined): T {
+  if (!port) throw new RacpError("CAPABILITY_UNAVAILABLE", "catalog unavailable");
+  return port;
+}
+
 function requireTerminal(context: OperationContext) {
   const terminal = context.operations.terminal;
   if (!terminal || !context.capabilities.terminal) {
@@ -154,15 +159,15 @@ export function createOperations(): Map<RacpOperation, OperationHandler> {
     throw new RacpError("METHOD_NOT_FOUND", "host/list exists only behind a Gateway");
   });
 
-  handlers.set("project/list", async (context) => ({ projects: await context.operations.projects.list() }));
+  handlers.set("project/list", async (context) => ({ projects: await catalog(context.operations.projects).list() }));
   handlers.set("project/register", async (context, params) => {
     const input = check(Type.Object({ path: Type.String({ minLength: 1 }) }), params);
-    const project = await context.operations.projects.register(input.path);
+    const project = await catalog(context.operations.projects).register(input.path);
     return { project };
   });
   handlers.set("project/browse", async (context, params) => {
     const input = check(Type.Object({ path: Type.Optional(Type.String()) }), params);
-    return context.operations.projects.browse(input.path);
+    return catalog(context.operations.projects).browse(input.path);
   });
 
   handlers.set("session/list", async (context) => {
@@ -315,16 +320,16 @@ export function createOperations(): Map<RacpOperation, OperationHandler> {
 
   handlers.set("workspace/list", async (context, params) => {
     const input = check(WorkspacePathParams, params);
-    return context.operations.workspace.list(input.sessionId, input.path ?? "");
+    return catalog(context.operations.workspace).list(input.sessionId, input.path ?? "");
   });
   handlers.set("workspace/read", async (context, params) => {
     const input = check(WorkspacePathParams, params);
     if (!input.path) throw new RacpError("INVALID_ARGUMENT", "path is required");
-    return context.operations.workspace.read(input.sessionId, input.path);
+    return catalog(context.operations.workspace).read(input.sessionId, input.path);
   });
   handlers.set("workspace/diff", async (context, params) => {
     const input = check(SessionIdParams, params);
-    return context.operations.workspace.diff(input.sessionId);
+    return catalog(context.operations.workspace).diff(input.sessionId);
   });
 
   handlers.set("terminal/open", async (context, params) => {

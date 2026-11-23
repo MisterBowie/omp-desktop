@@ -699,6 +699,7 @@ export class OmpSessionRunner {
     message: string,
     options: {
       admission?: OmpTurnAdmission;
+      recheckAdmission?: () => Promise<void>;
       hostTurnId?: string | null;
       /**
        * The renderer's optimistic identity for this prompt (D288). The native
@@ -781,6 +782,7 @@ export class OmpSessionRunner {
       // through its own notify channel, so a start refusal produced for this
       // turn is distinguishable from a replayed one (see `turn-fence.ts`).
       await this.armTurnFence();
+      if (options.recheckAdmission) await options.recheckAdmission();
       // Revalidate immediately before user content is written. The fence's
       // awaits are the only gap between admission and submission, and the
       // runtime's own `abort` cannot cancel a command that has not been

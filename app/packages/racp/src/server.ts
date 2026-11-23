@@ -21,6 +21,7 @@ import {
 } from "@pi-desktop/shared";
 import * as Value from "typebox/value";
 
+import { authorizeMobile, mobileAttach, mobileEvent, mobileSessionList, requireMobileGrant, type MobileBinding } from "./mobile-profile.js";
 import type { ConnectionAuth, DeviceTokenAuthenticator } from "./auth.js";
 import type { RacpHostOperations } from "./host-operations.js";
 import {
@@ -46,6 +47,7 @@ export interface ServerConnectionTransport {
 
 export type RacpServerOptions = {
   agentHost: AgentHost;
+  mobile?: MobileBinding;
   operations: RacpHostOperations;
   authenticator: DeviceTokenAuthenticator;
   /** Stable Host identity (D448). */
@@ -72,7 +74,9 @@ type ServerRequestWaiter = {
 export class RacpConnection {
   readonly id = `conn_${randomUUID()}`;
   principal: Principal;
-  initialized = false;
+  phase: "new" | "replying" | "awaiting-notification" | "ready" = "new";
+  get initialized(): boolean { return this.phase === "ready"; }
+  receiveLimit?: number;
   readonly subscriptions = new Map<string, Subscription>();
   readonly terminals = new Set<string>();
   private readonly pendingServerRequests = new Map<string, ServerRequestWaiter>();
@@ -90,7 +94,9 @@ export class RacpConnection {
   send(message: JsonRpcMessage): void {
     if (this.closed) return;
     try {
-      this.transport.send(encodeFrame(message));
+      const frame = encodeFrame(message);
+      if (this.receiveLimit && Buffer.byteLength(frame) > this.receiveLimit) { this.close(1009, "frame too large"); return; }
+      this.transport.send(frame);
     } catch (error) {
       this.server.log("warn", "racp send failed", { connectionId: this.id, error: String(error) });
     }
@@ -102,6 +108,7 @@ export class RacpConnection {
 
   /** A server-initiated request (spec §4.3); resolves with the client's result. */
   request<T = unknown>(method: string, params: unknown, timeoutMs: number): Promise<T> {
+    if (this.server.isMobile) return Promise.reject(new RacpError("CAPABILITY_UNAVAILABLE", "mobile server requests unavailable"));
     this.serverRequestCounter += 1;
     const id = `srv_${this.serverRequestCounter}`;
     return new Promise<T>((resolve, reject) => {
@@ -178,11 +185,14 @@ export class RacpServer {
       remoteHostProfile: true,
       toolRelay: false,
       terminal: Boolean(options.operations.terminal),
+      ...(options.mobile ? { mobileRelayProfile: 1, serverRequests: false, remoteHostProfile: false, history: false, hostEvents: false, eventReplay: false, terminal: false } as const : {}),
       notifications: false,
       bindings: ["RACP-WS"],
     };
     this.handlers = createOperations();
   }
+
+  get isMobile() { return Boolean(this.options.mobile); }
 
   get log(): RacpServerOptions["log"] {
     return this.options.log;
@@ -198,6 +208,10 @@ export class RacpServer {
    * `RATE_LIMITED`).
    */
   accept(auth: ConnectionAuth, transport: ServerConnectionTransport): RacpConnection | null {
+    if (this.options.mobile && (auth.kind !== "device" || !this.options.mobile.grant(auth.principal))) {
+      transport.close(4001, "authentication failed");
+      return null;
+    }
     if (this.closed) {
       transport.close(1001, "server closing");
       return null;
@@ -277,17 +291,23 @@ export class RacpServer {
       return;
     }
     if (isResponse(message)) {
+      if (this.isMobile) { connection.close(1008, "unexpected response"); return; }
       connection.handleResponse(message.id, message.result, message.error);
       return;
     }
     if (!isRequest(message)) {
-      if (isNotification(message) && message.method === RACP_INITIALIZED_NOTIFICATION) connection.initialized = true;
+      if (this.isMobile && (connection.phase !== "awaiting-notification" || message.method !== RACP_INITIALIZED_NOTIFICATION)) {
+        connection.close(1008, "unexpected notification");
+        return;
+      }
+      if (isNotification(message) && message.method === RACP_INITIALIZED_NOTIFICATION) connection.phase = "ready";
       return;
     }
     const traceId = this.traceId();
     try {
       const result = await this.dispatch(connection, message.method, message.params, traceId);
       connection.send({ jsonrpc: "2.0", id: message.id, result });
+      if (this.isMobile && message.method === "connection/initialize") connection.phase = "awaiting-notification";
     } catch (error) {
       if (!(error instanceof RacpError)) {
         this.options.log("error", "racp operation failed", { method: message.method, traceId, error: String(error) });
@@ -298,11 +318,24 @@ export class RacpServer {
 
   private async dispatch(connection: RacpConnection, method: string, params: unknown, traceId: string): Promise<unknown> {
     if (method === "connection/initialize") {
-      if (connection.initialized) throw new RacpError("CONFLICT", "the connection is already initialized");
+      if (connection.phase !== "new") throw new RacpError("CONFLICT", "the connection is already initialized");
       return this.initialize(connection, params);
     }
     if (!connection.initialized) {
       throw new RacpError("PROTOCOL_MISMATCH", "connection/initialize must complete first");
+    }
+    const mobile = this.options.mobile;
+    if (mobile) {
+      if (params != null && (typeof params !== "object" || Array.isArray(params))) {
+        throw new RacpError("INVALID_ARGUMENT", "mobile operation parameters must be an object");
+      }
+      await authorizeMobile(mobile, connection.principal, this.options.agentHost, method, (params ?? {}) as Record<string, unknown>);
+      if (connection.isClosed) throw new RacpError("HOST_DISCONNECTED", "connection closed");
+      if (method === "session/list") {
+        const summaries = await this.options.operations.sessions.list();
+        const visible = mobileSessionList(requireMobileGrant(mobile, connection.principal), summaries);
+        return { sessions: visible.map(s => this.options.agentHost.describeSession(s)) };
+      }
     }
     if (!(method in RACP_OPERATIONS)) throw new RacpError("METHOD_NOT_FOUND", `unknown operation ${method}`);
     const operation = method as RacpOperation;
@@ -332,10 +365,12 @@ export class RacpServer {
       },
       log: this.options.log,
     };
-    return handler(context, (params ?? {}) as Record<string, unknown>);
+    const result = await handler(context, (params ?? {}) as Record<string, unknown>);
+    return mobile && method === "session/attach" ? mobileAttach(result as Awaited<ReturnType<AgentHost["attach"]>>) : result;
   }
 
   private deliverEvent(connection: RacpConnection, envelope: RacpEventEnvelope): void {
+    if (this.options.mobile && !mobileEvent(this.options.mobile, connection.principal, this.options.agentHost, envelope)) return;
     connection.notify(RACP_EVENT_NOTIFICATION, envelope);
   }
 
@@ -350,7 +385,12 @@ export class RacpServer {
       throw new RacpError("PROTOCOL_MISMATCH", "client does not offer the RACP-WS binding");
     }
     // A pairing connection may only pair; everything else needs the device's roles.
-    connection.initialized = true;
+    if (this.isMobile) {
+      requireMobileGrant(this.options.mobile!, connection.principal);
+      if (params.protocolVersion !== RACP_PROTOCOL_VERSION) throw new RacpError("PROTOCOL_MISMATCH", "unsupported mobile protocol version");
+      connection.receiveLimit = Math.min(params.maxReceiveBytes ?? this.limits.maxFrameBytes, this.limits.maxFrameBytes);
+    }
+    connection.phase = this.isMobile ? "replying" : "ready";
     return {
       protocolVersion: RACP_PROTOCOL_VERSION,
       server: { name: this.options.serverName ?? "pi-host", version: this.options.serverVersion, hostId: this.options.hostId },
@@ -358,7 +398,7 @@ export class RacpServer {
       principal: { subject: connection.principal.subject, roles: [...connection.principal.roles] },
       capabilities: this.capabilities,
       limits: this.limits,
-      policy: this.policy,
+      policy: this.options.mobile ? { remoteMaxPermissionMode: this.options.mobile.ceiling(), applyCeilingToPairedDevices: true, approvalLifetimeMs: 120_000 } : this.policy,
     };
   }
 }

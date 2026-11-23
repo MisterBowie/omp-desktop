@@ -18,7 +18,7 @@ import type { Clock, Principal } from "./ports.js";
 /** How the Host settles a decision. Electron Main adapts `permissions.resolve`
  * and the Plan/Goal `plans.resolve` flow, which needs ids only Main tracks. */
 export interface ApprovalPort {
-  resolveTool(requestId: string, decision: "allow-once" | "allow-session" | "deny"): Promise<void>;
+  resolveTool(requestId: string, decision: "allow-once" | "allow-session" | "deny"): Promise<void | { alreadyResolved: boolean }>;
   resolveContract(input: {
     proposalId: string;
     sessionId: string;
@@ -38,6 +38,7 @@ export type PendingToolRequest = ToolPermissionRequest & {
 type PendingApproval = {
   request: RacpApprovalRequest;
   expiresAtMs: number;
+  waiterDeadline?: boolean;
   version?: number;
 };
 
@@ -57,6 +58,21 @@ export class ApprovalBroker {
     private readonly clock: Clock,
   ) {}
 
+  private readonly resultOwners = new Map<string, Pick<RacpApprovalRequest, "sessionId" | "kind">>();
+
+  owner(id: string) { return this.pending.get(id)?.request ?? this.resultOwners.get(id); }
+
+  shortenDeadline(request: ToolPermissionRequest): void {
+    const pending = this.pending.get(request.requestId);
+    if (!pending || !request.expiresAt) return;
+    const deadline = Date.parse(request.expiresAt);
+    if (deadline <= pending.expiresAtMs || !pending.waiterDeadline) {
+      pending.expiresAtMs = deadline;
+      pending.request.expiresAt = request.expiresAt;
+      pending.waiterDeadline = true;
+    }
+  }
+
   fromToolPermission(
     request: ToolPermissionRequest,
     context: { turnId: string; revision: number; lifetimeMs: number; allowSession: boolean; expiresAt?: string },
@@ -75,6 +91,11 @@ export class ApprovalBroker {
       expiresAt: new Date(expiresAtMs).toISOString(),
       revision: context.revision,
       toolName: request.toolName,
+      toolCallId: request.toolCallId,
+      ...(request.argsPreview !== undefined && request.expiresAt ? {
+        argsPreview: { redacted: true, fields: ["path", "command", "content", "url"].filter(field =>
+          request.argsPreview !== null && typeof request.argsPreview === "object" && Object.hasOwn(request.argsPreview, field)) },
+      } : {}),
       risk: request.risk,
       ...(request.agentName ? { agentName: request.agentName } : {}),
       ...(request.parentToolCallId ? { parentToolCallId: request.parentToolCallId } : {}),
@@ -82,7 +103,7 @@ export class ApprovalBroker {
         ? [...RACP_TOOL_APPROVAL_DECISIONS]
         : RACP_TOOL_APPROVAL_DECISIONS.filter((decision) => decision !== "allow-session"),
     };
-    this.pending.set(approval.id, { request: approval, expiresAtMs });
+    this.pending.set(approval.id, { request: approval, expiresAtMs, waiterDeadline: request.expiresAt !== undefined });
     return approval;
   }
 
@@ -144,14 +165,15 @@ export class ApprovalBroker {
   async resolve(
     response: RacpApprovalResponse,
     principal: Principal,
-    currentRevision: number,
+    currentRevision: number | (() => number),
+    onSettled?: (result: RacpApprovalResult) => void,
   ): Promise<RacpApprovalResult> {
     const remembered = this.results.get(response.approvalId);
     if (remembered) return { ...remembered, alreadyResolved: true };
     const entry = this.pending.get(response.approvalId);
     if (!entry) throw racpError("NOT_FOUND", `approval ${response.approvalId} is not open`);
     if (entry.expiresAtMs <= this.clock.now()) {
-      this.settle(response.approvalId, { status: "expired", revision: currentRevision });
+      if (!entry.waiterDeadline) this.settle(response.approvalId, { status: "expired", revision: typeof currentRevision === "number" ? currentRevision : currentRevision() });
       throw racpError("APPROVAL_EXPIRED", "the approval is no longer executable");
     }
     const expected = response.context.expectedRevision;
@@ -165,10 +187,13 @@ export class ApprovalBroker {
       throw racpError("INVALID_ARGUMENT", `decision ${response.decision} is not offered by this approval`);
     }
     if (entry.request.kind === "tool") {
-      await this.port.resolveTool(
+      const accepted = await this.port.resolveTool(
         entry.request.id,
         response.decision as "allow-once" | "allow-session" | "deny",
       );
+      const winner = this.result(response.approvalId);
+      if (winner) return { ...winner, alreadyResolved: accepted?.alreadyResolved ?? false };
+      if (principal.relay) throw racpError("APPROVAL_STALE", "the tool waiter did not confirm the decision");
     } else {
       const action = response.decision as "approve" | "reject";
       if (action === "approve") {
@@ -185,13 +210,15 @@ export class ApprovalBroker {
         ...(entry.version !== undefined ? { version: entry.version } : {}),
       });
     }
-    return this.settle(response.approvalId, {
+    const result = this.settle(response.approvalId, {
       status: "resolved",
       decision: response.decision,
       ...(response.permissionMode ? { permissionMode: response.permissionMode } : {}),
-      revision: currentRevision,
+      revision: typeof currentRevision === "number" ? currentRevision : currentRevision(),
       by: principal.subject,
     });
+    if (!result.alreadyResolved) onSettled?.(result);
+    return result;
   }
 
   /**
@@ -209,6 +236,10 @@ export class ApprovalBroker {
       by?: string;
     },
   ): RacpApprovalResult {
+    const saved = this.results.get(approvalId);
+    if (saved) return { ...saved, alreadyResolved: true };
+    const request = this.pending.get(approvalId)?.request;
+    if (request) this.resultOwners.set(approvalId, { sessionId: request.sessionId, kind: request.kind });
     this.pending.delete(approvalId);
     const result: RacpApprovalResult = {
       approvalId,
@@ -223,6 +254,7 @@ export class ApprovalBroker {
       const oldest = this.results.keys().next().value;
       if (oldest === undefined) break;
       this.results.delete(oldest);
+      this.resultOwners.delete(oldest);
     }
     return result;
   }

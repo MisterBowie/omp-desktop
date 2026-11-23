@@ -8,7 +8,12 @@ import type {
 } from "@pi-desktop/shared";
 
 /** Who is calling. The local desktop uses an `owner` principal with `pairedDevice`. */
+export type RelayOrigin = { enrollment: string; deviceId: string };
+export type RelayAuthority = (origin: RelayOrigin, sessionId: string) => Promise<RacpPermissionMode>;
+
 export type Principal = {
+  /** Supplied only by the authenticated desktop relay adapter. */
+  relay?: RelayOrigin;
   subject: string;
   roles: RacpRole[];
   /** The SSH-paired desktop device, exempt from the remote ceiling by default. */
@@ -63,16 +68,18 @@ export interface RuntimePort {
   /** Inject one more user message into a running turn. Optional: a runtime that
    * cannot steer delivers a promoted block as consecutive turns instead. */
   steer?(request: TurnSteerRequest): Promise<{ accepted: boolean }>;
-  prompt(request: TurnStartRequest): Promise<{ turnId: string }>;
-  stop(sessionId: string): Promise<{ requested: boolean }>;
+  prompt(request: TurnStartRequest): Promise<{ turnId: string; permissionMode?: RacpPermissionMode }>;
+  stop(sessionId: string, turnId?: string): Promise<{ requested: boolean }>;
   abort(sessionId: string, turnId?: string): Promise<void>;
-  respondInput(resolution: AskToolResolution): Promise<void>;
+  respondInput(resolution: AskToolResolution): Promise<void | { alreadyResolved: boolean }>;
+  resurfaceRequests?(sessionId: string): Promise<void>;
   /** Runtime-side busy state the event stream cannot see, e.g. a manual
    * compaction; a busy session queues instead of starting. */
   isBusy?(sessionId: string): boolean;
 }
 
 export type QueuedTurnRecord = {
+  relay?: RelayOrigin;
   id: string;
   sessionId: string;
   principalSubject: string;

@@ -8,6 +8,7 @@ import { createDesktopEngineRuntimeForApp } from "../runtime/engine-runtime";
 import { wireOmpSessions, type OmpSessionWiringDeps } from "../runtime/omp-session-wiring";
 import { createOmpHostToolAdapter, createHostPlansEndpoints, type OmpHostToolAdapterDeps } from "../runtime/omp-host-tools";
 import { createOmpDesktopCapabilities, type OmpDesktopCapabilitiesDeps } from "../runtime/omp-desktop-capabilities";
+import { readRelaySettings } from "../mobile-relay/storage";
 import { loadBuiltinSkillBody } from "../builtin-skills";
 import type { AgentHostBridge } from "../agent-host-bridge";
 import type { AgentEventEnvelope } from "@pi-desktop/shared";
@@ -44,6 +45,9 @@ export function createOmpSessionServices(deps: OmpSessionServicesDeps) {
   });
   const { bridge: ompSessions } = wireOmpSessions({
     dataRoot: deps.dataRoot,
+    mobileEnabled: () => {
+      try { return readRelaySettings(deps.dataRoot) !== null; } catch { return false; }
+    },
     marketplacePlugins: () => ompMarketplace.runSnapshot(),
     resolveProxy: (targetUrl) => ompProxyPolicy({
       settings: currentNetworkProxy(),

@@ -359,7 +359,7 @@ export function registerAgentIpc({
     });
   });
 
-  handle(IPC.invoke.agentPrompt, async (req: AgentPromptRequest) => {
+  handle(IPC.invoke.agentPrompt, async (req: AgentPromptRequest & { relayOrigin?: import("@pi-desktop/agent-host").RelayOrigin }) => {
     if (req.sessionId.startsWith("native-pi:")) {
       throw Object.assign(new Error("Pi sessions are not supported; create an OMP chat"), {
         errorCode: ErrorCodes.ENGINE_CAPABILITY_UNAVAILABLE,
@@ -397,6 +397,11 @@ export function registerAgentIpc({
     // durable record, so the refusal does not depend on the Pi sidecar being
     // absent or present.
     const promptEngine = engineRouter.require(session, "prompt");
+    const origin = req.relayOrigin;
+    const authority = agentHostBridge?.recheckRelay;
+    if (origin && (promptEngine !== "omp" || !authority || !req.permissionMode)) {
+      throw new Error("relay prompt lacks a trusted OMP admission");
+    }
     // The session's durable mode is part of the launch decision (M5/T20-D, B9):
     // a record that sits in Plan/Goal must not be prompted on an engine that
     // does not carry that mode's contract. The gate judges the declaration, so
@@ -465,6 +470,7 @@ export function registerAgentIpc({
       });
       const input = await prepareOmpInput(host, req.sessionId, projectPath, expanded?.expanded ?? req.content, req.attachments, session);
       return await ompSessions.prompt({
+        ...(origin && authority ? { permissionMode: req.permissionMode, recheckCeiling: () => authority(origin, req.sessionId) } : {}),
         sessionId: req.sessionId,
         content: input.content,
         requiresSkill: expanded !== null,
@@ -883,6 +889,7 @@ export function registerAgentIpc({
           capability: "stop",
         });
       }
+      if (req.turnId && !ompSessions.isCurrentTurn(req.sessionId, req.turnId)) return { requested: false };
       // A graceful stop for OMP is the same sequence as an abort: the runtime
       // decides when the turn ends, and the desktop's `agent_end` envelope is
       // what finishes the row.
@@ -960,7 +967,7 @@ export function registerAgentIpc({
   });
 
   // Without an OMP runtime nothing can be waiting, so there is nothing to re-emit.
-  handle(IPC.invoke.ompResurfaceOpenRequests, async () => ompSessions?.resurfaceOpenRequests() ?? 0);
+  handle(IPC.invoke.ompResurfaceOpenRequests, async (sessionId?: string) => ompSessions?.resurfaceOpenRequests(sessionId) ?? 0);
 
   handle(IPC.invoke.ompSubagentStop, async (req: { sessionId: string; subagentId: string }) => {
     const bridge = await requireOmpSubagentAccess(req.sessionId);
@@ -1044,6 +1051,8 @@ export function registerAgentIpc({
       // the bridge stored when it raised the request, and it refuses anything
       // that is no longer open, was already answered, or belongs to another
       // kind of dialog.
+      const saved = agentHostBridge?.agentHost?.approvals.result(resolution.requestId);
+      if (saved) return { ...saved, resolved: saved.status === "resolved", alreadyResolved: true };
       const result = ompSessions.resolvePermission(resolution.requestId, resolution.decision);
       if (!result.ok) {
         throw Object.assign(new Error(result.detail ?? "the approval is no longer pending"), {
@@ -1086,6 +1095,8 @@ export function registerAgentIpc({
           capability: "structuredQuestions",
         });
       }
+      const saved = agentHostBridge?.agentHost?.settledInput(sessionId, requestId);
+      if (saved) return { ...saved, resolved: saved.status === "resolved", alreadyResolved: true };
       const result = ompSessions.resolveAsk({ ...resolution, sessionId, requestId });
       if (!result.ok) {
         throw Object.assign(new Error(result.detail ?? "the question is no longer pending"), {

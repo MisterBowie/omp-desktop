@@ -18,13 +18,14 @@ register(pathToFileURL(join(here, "helpers", "ts-import-hooks.mjs")));
 
 const { FakeProvider } = await import("../../../experiments/omp-bridge/lib/provider.mjs");
 const { writeModelsConfig } = await import("../../../experiments/omp-bridge/lib/models-config.mjs");
-const { OmpRuntimeSupervisor, ensureSessionStateDir, findPinnedLauncher, findGateExtension } = await import(
+const { OmpRuntimeSupervisor, ensureSessionStateDir, findPinnedLauncher, findGateExtension, verifyBundledRuntime } = await import(
   "../../../packages/omp-runtime/src/index.ts"
 );
 const { createOmpSessionBridge } = await import("../electron/main/runtime/omp-session.ts");
 
-const LAUNCHER = findPinnedLauncher(here);
-const GATE = findGateExtension(here);
+const resources = process.env.OMP_SIDECAR_TEST_RESOURCES;
+const LAUNCHER = resources ? verifyBundledRuntime({ resourcesPath: resources }).path : findPinnedLauncher(here);
+const GATE = process.env.OMP_E2E_GATE ?? findGateExtension(here);
 
 const scratch = [];
 function makeScratch(prefix) {

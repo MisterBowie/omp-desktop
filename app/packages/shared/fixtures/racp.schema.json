@@ -1070,6 +1070,10 @@
             "toolName": {
               "type": "string"
             },
+            "toolCallId": {
+              "type": "string"
+            },
+            "argsPreview": {},
             "risk": {
               "anyOf": [
                 {
@@ -1176,7 +1180,6 @@
             "id",
             "sessionId",
             "turnId",
-            "expiresAt",
             "questions"
           ],
           "properties": {
@@ -1194,6 +1197,10 @@
             },
             "expiresAt": {
               "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0
             },
             "agentName": {
               "type": "string"
@@ -1226,6 +1233,9 @@
                     }
                   },
                   "multiSelect": {
+                    "type": "boolean"
+                  },
+                  "allowCustom": {
                     "type": "boolean"
                   }
                 }
@@ -1318,6 +1328,10 @@
       "toolName": {
         "type": "string"
       },
+      "toolCallId": {
+        "type": "string"
+      },
+      "argsPreview": {},
       "risk": {
         "anyOf": [
           {
@@ -1576,7 +1590,6 @@
       "id",
       "sessionId",
       "turnId",
-      "expiresAt",
       "questions"
     ],
     "properties": {
@@ -1594,6 +1607,10 @@
       },
       "expiresAt": {
         "type": "string"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
       },
       "agentName": {
         "type": "string"
@@ -1626,6 +1643,9 @@
               }
             },
             "multiSelect": {
+              "type": "boolean"
+            },
+            "allowCustom": {
               "type": "boolean"
             }
           }
@@ -1984,6 +2004,10 @@
           "bindings"
         ],
         "properties": {
+          "mobileRelayProfile": {
+            "type": "number",
+            "const": 1
+          },
           "eventReplay": {
             "type": "boolean"
           },

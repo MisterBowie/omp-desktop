@@ -64,7 +64,8 @@ export const MAX_TURN_ADMISSION_GRANTS = 512;
  * the desktop session and bound to the native session identity.
  */
 export type OmpTurnAdmission = {
-  v: typeof OMP_TURN_ADMISSION_VERSION;
+  /** v2 requires a relay-aware gate. Old gates refuse the fence before prompt. */
+  v: typeof OMP_TURN_ADMISSION_VERSION | 2;
   /** The native session this policy was assembled for. */
   nativeSessionId: string;
   mode: DesktopRuntimeMode;
@@ -114,7 +115,7 @@ export function decodeTurnAdmission(text: unknown): OmpTurnAdmission | null {
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const record = parsed as Record<string, unknown>;
-  if (record.v !== OMP_TURN_ADMISSION_VERSION) return null;
+  if (record.v !== OMP_TURN_ADMISSION_VERSION && record.v !== 2) return null;
   if (
     typeof record.nativeSessionId !== "string" ||
     record.nativeSessionId.length === 0 ||
@@ -139,6 +140,7 @@ export function decodeTurnAdmission(text: unknown): OmpTurnAdmission | null {
     });
   }
   if (!Array.isArray(record.grants) || record.grants.length > MAX_TURN_ADMISSION_GRANTS) return null;
+  if (record.v === 2 && record.grants.length) return null;
   const grants: string[] = [];
   const granted = new Set<string>();
   for (const grant of record.grants) {
@@ -148,7 +150,7 @@ export function decodeTurnAdmission(text: unknown): OmpTurnAdmission | null {
     grants.push(grant);
   }
   return {
-    v: OMP_TURN_ADMISSION_VERSION,
+    v: record.v,
     nativeSessionId: record.nativeSessionId,
     mode: record.mode as DesktopRuntimeMode,
     permissionMode: record.permissionMode as DesktopPermissionMode,

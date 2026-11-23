@@ -166,6 +166,8 @@ export type AgentCompactResponse = {
 };
 
 export type ToolPermissionRequest = {
+  expiresAt?: string;
+  allowSession?: boolean;
   requestId: string;
   sessionId: string;
   toolCallId: string;
@@ -198,6 +200,8 @@ export type AskToolQuestion = {
 };
 
 export type AskToolRequest = {
+  /** A mobile-visible OMP wait supplies its actual deadline, or null for an open-ended ask. */
+  expiresAt?: string | null;
   requestId: string;
   sessionId: string;
   toolCallId: string;
@@ -268,6 +272,8 @@ export type AgentEvent =
       ompToolMeta?: OmpToolMeta;
     }
   | ({ type: "planning_state" } & Omit<PlanningStateEvent, "sessionId">)
+  | { type: "tool_permission_settled"; requestId: string; status: "resolved" | "expired" | "canceled"; decision?: PermissionDecision }
+  | { type: "asktool_settled"; requestId: string; status: "resolved" | "canceled" }
   | { type: "tool_permission_request"; request: ToolPermissionRequest }
   | { type: "asktool_request"; request: AskToolRequest }
   | {

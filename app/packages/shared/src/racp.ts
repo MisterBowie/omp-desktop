@@ -267,6 +267,8 @@ export const RacpApprovalRequestSchema = Type.Object({
   expiresAt: Type.String(),
   revision: Type.Integer({ minimum: 0 }),
   toolName: Type.Optional(Type.String()),
+  toolCallId: Type.Optional(Type.String()),
+  argsPreview: Type.Optional(Type.Unknown()),
   risk: Type.Optional(Type.Union([Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")])),
   agentName: Type.Optional(Type.String()),
   parentToolCallId: Type.Optional(Type.String()),
@@ -323,7 +325,8 @@ export const RacpInputRequestSchema = Type.Object({
   id: Type.String({ minLength: 1 }),
   sessionId: Type.String({ minLength: 1 }),
   turnId: Type.String({ minLength: 1 }),
-  expiresAt: Type.String(),
+  expiresAt: Type.Optional(Type.String()),
+  revision: Type.Optional(Type.Integer({ minimum: 0 })),
   agentName: Type.Optional(Type.String()),
   parentToolCallId: Type.Optional(Type.String()),
   questions: Type.Array(
@@ -332,6 +335,7 @@ export const RacpInputRequestSchema = Type.Object({
       question: Type.String(),
       options: Type.Array(Type.String()),
       multiSelect: Type.Boolean(),
+      allowCustom: Type.Optional(Type.Boolean()),
     }),
     { minItems: 1 },
   ),
@@ -406,6 +410,7 @@ export const RacpClientCapabilitiesSchema = Type.Object({
 });
 
 export const RacpServerCapabilitiesSchema = Type.Object({
+  mobileRelayProfile: Type.Optional(Type.Literal(1)),
   eventReplay: Type.Boolean(),
   snapshot: Type.Boolean(),
   approvals: Type.Boolean(),
@@ -702,6 +707,8 @@ export function racpKindForAgentEvent(
       return { kind: "item.completed", durable: true, itemType: "compaction" };
     case "planning_state":
       return { kind: "session.changed", durable: true };
+    case "tool_permission_settled": return { kind: "approval.resolved", durable: true };
+    case "asktool_settled": return { kind: "input.resolved", durable: true };
     case "tool_permission_request":
       return { kind: "approval.requested", durable: true };
     case "asktool_request":
@@ -727,6 +734,8 @@ export const LOCAL_AGENT_EVENT_TYPES: readonly AgentEvent["type"][] = [
   "tool_update",
   "tool_end",
   "planning_state",
+  "tool_permission_settled",
+  "asktool_settled",
   "tool_permission_request",
   "asktool_request",
   "compaction_start",
@@ -744,6 +753,10 @@ const PERMISSION_MODE_RANK: Record<RacpPermissionMode, number> = {
   "accept-edits": 1,
   auto: 2,
 };
+
+export function narrowerPermissionMode(a: RacpPermissionMode, b: RacpPermissionMode): RacpPermissionMode {
+  return PERMISSION_MODE_RANK[a] <= PERMISSION_MODE_RANK[b] ? a : b;
+}
 
 export type RacpCeilingInput = {
   sessionMode: RacpPermissionMode;

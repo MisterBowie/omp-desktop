@@ -74,6 +74,10 @@ export class TurnQueue {
     return records.length;
   }
 
+  restoredEntries(): QueuedTurnRecord[] {
+    return [...this.bySession.values()].flat();
+  }
+
   isHeld(sessionId: string): boolean {
     return this.held.has(sessionId);
   }

@@ -111,13 +111,25 @@ export type HostQueueEntry = {
   createdAt: string;
 };
 
+// host-core v15 persists the principal as opaque text. Only the desktop writes
+// this versioned namespace, which round trips through existing host binaries.
+const RELAY_PRINCIPAL = "mobile-relay/1:";
+function queuePrincipal(entry: HostQueueEntry): Pick<QueuedTurnRecord, "relay" | "principalSubject"> {
+  if (!entry.principal.startsWith(RELAY_PRINCIPAL)) return { principalSubject: entry.principal };
+  const [enrollment, deviceId] = JSON.parse(entry.principal.slice(RELAY_PRINCIPAL.length));
+  if (typeof enrollment !== "string" || typeof deviceId !== "string" || !deviceId || !enrollment) {
+    throw new RacpError("FORBIDDEN", "invalid persisted relay identity");
+  }
+  return { principalSubject: deviceId, relay: { enrollment, deviceId } };
+}
+
 export function fromHostQueueEntry(entry: HostQueueEntry): QueuedTurnRecord {
   const permissionMode: RacpPermissionMode =
     entry.permissionMode === "accept-edits" || entry.permissionMode === "auto" ? entry.permissionMode : "ask";
   return {
     id: entry.id,
     sessionId: entry.sessionId,
-    principalSubject: entry.principal,
+    ...queuePrincipal(entry),
     content: entry.content,
     ...(entry.sessionMessageId ? { sessionMessageId: entry.sessionMessageId } : {}),
     ...(Array.isArray(entry.attachments) ? { attachments: entry.attachments as QueuedTurnRecord["attachments"] } : {}),
@@ -142,7 +154,9 @@ export function createHostQueueStore(getHost: () => HostRpc | null): QueueStore 
       await requireHostRpc(getHost).call("session.queuePush", {
         id: record.id,
         sessionId: record.sessionId,
-        principal: record.principalSubject,
+        principal: record.relay
+          ? RELAY_PRINCIPAL + JSON.stringify([record.relay.enrollment, record.relay.deviceId])
+          : record.principalSubject,
         ...(record.idempotencyKey ? { idempotencyKey: record.idempotencyKey } : {}),
         inputHash: record.inputHash,
         content: record.content,

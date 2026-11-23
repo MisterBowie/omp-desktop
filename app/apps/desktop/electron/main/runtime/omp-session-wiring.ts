@@ -80,6 +80,7 @@ export type OmpSessionWiringDeps = {
   isPackaged: boolean;
   appPath: string;
   resourcesPath?: string | null;
+  mobileEnabled?: () => boolean;
   emitAgentEvent: (envelope: AgentEventEnvelope) => void;
   /** The desktop's host-tool seam (M5/T19-B), assembled from the plugin/MCP registries. */
   hostTools?: OmpHostToolProvider;
@@ -405,6 +406,7 @@ export function wireOmpSessions(deps: OmpSessionWiringDeps): WiredOmpSessions {
       configurations.set(supervisor, state);
       return supervisor;
     },
+    mobileEnabled: deps.mobileEnabled,
     emitAgentEvent: deps.emitAgentEvent,
     gateResolver: () => engineRuntime.gateExtension,
     // The durable host turn lifecycle (M5/T20-B2): the bridge opens one host

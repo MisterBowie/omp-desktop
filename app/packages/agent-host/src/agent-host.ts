@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type {
   AgentEvent,
   AgentEventEnvelope,
@@ -35,6 +36,7 @@ import {
   applyMessageUpdate,
   deltaStreamPayloadFits,
   effectiveRemotePermissionMode,
+  narrowerPermissionMode,
   racpKindForAgentEvent,
   rolesAllowOperation,
 } from "@pi-desktop/shared";
@@ -53,6 +55,8 @@ import {
   type QueueStore,
   type QueuedTurnRecord,
   type RuntimePort,
+  type RelayAuthority,
+  type RelayOrigin,
   type SessionPort,
   type SessionSummary,
 } from "./ports.js";
@@ -60,6 +64,7 @@ import { TurnQueue } from "./turn-queue.js";
 
 export type AgentHostOptions = {
   runtime: RuntimePort;
+  relayAuthority?: RelayAuthority;
   sessions: SessionPort;
   approvals: ApprovalPort;
   queueStore?: QueueStore;
@@ -121,6 +126,7 @@ export type AttachResult = {
 type TurnRecord = RacpTurn & {
   /** The runtime's own turn id when it differs from the RACP id (queued turns). */
   runtimeTurnId?: string;
+  relay?: RelayOrigin;
   principalSubject?: string;
 };
 
@@ -158,6 +164,7 @@ export class AgentHost {
   readonly policy: RacpPolicy;
 
   private readonly runtime: RuntimePort;
+  private readonly relayAuthority?: RelayAuthority;
   private readonly sessions: SessionPort;
   private readonly clock: Clock;
   private readonly ids: IdSource;
@@ -178,6 +185,7 @@ export class AgentHost {
 
   constructor(options: AgentHostOptions) {
     this.runtime = options.runtime;
+    this.relayAuthority = options.relayAuthority;
     this.sessions = options.sessions;
     this.clock = options.clock ?? new SystemClock();
     this.ids = options.ids ?? new RandomIds();
@@ -195,6 +203,14 @@ export class AgentHost {
   /** Restore persisted queue records; every restored session starts held. */
   async start(): Promise<void> {
     await this.queue.restore();
+    for (const record of this.queue.restoredEntries()) {
+      const turn = this.ensureTurn(this.state(record.sessionId), record.id);
+      Object.assign(turn, { admission: "queue", relay: record.relay, principalSubject: record.principalSubject,
+        effectivePermissionMode: record.effectivePermissionMode, idempotencyKey: record.idempotencyKey });
+      if (record.idempotencyKey) this.rememberIdempotency(
+        this.mutationKey(record.principalSubject, record.sessionId, record.idempotencyKey, record.relay),
+        { turnId: turn.id, inputHash: record.inputHash });
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -209,6 +225,8 @@ export class AgentHost {
     const state = this.state(envelope.sessionId);
     const event = envelope.event;
     const turnId = envelope.turnId ? this.resolveTurnId(state, envelope.turnId) : state.activeTurnId;
+    const previous = turnId ? state.turns.get(turnId) : undefined;
+    if (previous && isTerminal(previous.status)) return;
     const mapping = racpKindForAgentEvent(event.type, { interrupted: meta.interrupted });
     const meta2 = {
       turnId,
@@ -293,7 +311,17 @@ export class AgentHost {
         if (event.type === "compaction_end") void this.drain(state.id);
         return;
       }
+      case "tool_permission_settled":
+        this.settleApprovalExternally(event.requestId, event);
+        return;
+      case "asktool_settled":
+        this.settleInput(state, event.requestId, event.status);
+        return;
       case "tool_permission_request": {
+        if (this.approvals.owner(event.request.requestId)) {
+          this.approvals.shortenDeadline(event.request);
+          return;
+        }
         const turn = turnId ? state.turns.get(turnId) : undefined;
         if (turn) turn.status = "waiting_approval";
         state.status = "waiting_permission";
@@ -302,11 +330,13 @@ export class AgentHost {
           revision: state.revision + 1,
           lifetimeMs: this.approvalLifetime(state),
           allowSession: this.allowRemoteSessionGrants,
+          expiresAt: event.request.expiresAt,
         });
         this.emit(state, "approval.requested", approval, meta2);
         return;
       }
       case "asktool_request": {
+        if (this.inputOwner(event.request.requestId)) return;
         const turn = turnId ? state.turns.get(turnId) : undefined;
         if (turn) turn.status = "waiting_input";
         const request = this.inputFromAsktool(event.request, state, turn?.id ?? turnId ?? "", envelope);
@@ -381,7 +411,8 @@ export class AgentHost {
     const summary = await this.requireSession(params.sessionId);
     const state = this.state(summary.id);
     state.permissionMode = summary.permissionMode;
-    await this.syncPendingApprovals(state);
+    if (principal.relay) await this.runtime.resurfaceRequests?.(state.id);
+    else await this.syncPendingApprovals(state);
     const role = params.role ?? highestRole(principal.roles);
     if (!principal.roles.includes(role) && !principal.roles.includes("owner")) {
       throw racpError("FORBIDDEN", `principal does not hold the ${role} role`);
@@ -432,6 +463,15 @@ export class AgentHost {
     this.hub.ack(subscriptionId, sequence);
   }
 
+  private mutationKey(subject: string, sessionId: string, key: string, relay?: RelayOrigin): string {
+    return JSON.stringify([relay?.enrollment, subject, sessionId, key]);
+  }
+
+  private async relayMode(origin: RelayOrigin, sessionId: string, sessionMode: RacpPermissionMode) {
+    if (!this.relayAuthority) throw racpError("FORBIDDEN", "relay admission is unavailable");
+    return narrowerPermissionMode(sessionMode, await this.relayAuthority(origin, sessionId));
+  }
+
   async startTurn(principal: Principal, params: StartTurnParams): Promise<StartTurnResult> {
     this.requireRole(principal, "turn/start");
     return this.withAdmission(params.sessionId, () => this.startTurnAdmitted(principal, params));
@@ -441,10 +481,12 @@ export class AgentHost {
     const summary = await this.requireSession(params.sessionId);
     const state = this.state(summary.id);
     state.permissionMode = summary.permissionMode;
-    const inputHash = hashInput(params.input);
+    const inputHash = principal.relay
+      ? createHash("sha256").update(JSON.stringify([params.input.text, params.admission ?? "reject_if_busy"])).digest("hex")
+      : hashInput(params.input);
     const idempotencyKey = params.idempotencyKey ?? params.context.idempotencyKey;
     if (idempotencyKey) {
-      const remembered = this.idempotency.get(`${principal.subject}|${idempotencyKey}`);
+      const remembered = this.idempotency.get(this.mutationKey(principal.subject, state.id, idempotencyKey, principal.relay));
       if (remembered) {
         if (remembered.inputHash !== inputHash) {
           throw racpError("IDEMPOTENCY_CONFLICT", "the idempotency key was reused with different input");
@@ -459,7 +501,9 @@ export class AgentHost {
         details: { expectedRevision: expected, revision: state.revision },
       });
     }
-    const effectivePermissionMode = effectiveRemotePermissionMode({
+    const effectivePermissionMode = principal.relay
+      ? await this.relayMode(principal.relay, state.id, summary.permissionMode)
+      : effectiveRemotePermissionMode({
       sessionMode: summary.permissionMode,
       policy: this.policy,
       pairedDevice: principal.pairedDevice ?? false,
@@ -476,6 +520,7 @@ export class AgentHost {
         id: this.ids.next("turn"),
         sessionId: state.id,
         principalSubject: principal.subject,
+        ...(principal.relay ? { relay: principal.relay } : {}),
         content: params.input.text,
         ...(params.input.sessionMessageId ? { sessionMessageId: params.input.sessionMessageId } : {}),
         ...(params.input.userMessageId ? { userMessageId: params.input.userMessageId } : {}),
@@ -493,6 +538,7 @@ export class AgentHost {
       turn.effectivePermissionMode = effectivePermissionMode;
       turn.idempotencyKey = idempotencyKey;
       turn.principalSubject = principal.subject;
+      turn.relay = principal.relay;
       this.emit(state, "turn.queued", { turn: this.toRacpTurn(state, turn) }, { turnId: turn.id });
       this.notifyQueue(state.id);
     } else {
@@ -515,11 +561,12 @@ export class AgentHost {
         void this.drain(state.id);
       }
       turn.admission = admission;
-      turn.effectivePermissionMode = effectivePermissionMode;
+      turn.effectivePermissionMode = started.permissionMode ?? effectivePermissionMode;
       turn.idempotencyKey = idempotencyKey;
       turn.principalSubject = principal.subject;
+      turn.relay = principal.relay;
     }
-    if (idempotencyKey) this.rememberIdempotency(`${principal.subject}|${idempotencyKey}`, { turnId: turn.id, inputHash });
+    if (idempotencyKey) this.rememberIdempotency(this.mutationKey(principal.subject, state.id, idempotencyKey, principal.relay), { turnId: turn.id, inputHash });
     return { accepted: true, turn: this.toRacpTurn(state, turn), cursor: this.hub.stream(state.id).cursor() };
   }
 
@@ -533,7 +580,7 @@ export class AgentHost {
     const state = this.stateForTurn(turnId);
     const turn = state.turns.get(turnId)!;
     if (turn.status === "queued") return this.cancelQueued(state, turn);
-    if (isActive(turn.status)) await this.runtime.stop(state.id);
+    if (isActive(turn.status)) await this.runtime.stop(state.id, turn.runtimeTurnId ?? turn.id);
     return this.toRacpTurn(state, turn);
   }
 
@@ -621,40 +668,87 @@ export class AgentHost {
     const request = this.approvals.get(response.approvalId);
     const remembered = this.approvals.result(response.approvalId);
     if (!request && !remembered) throw racpError("NOT_FOUND", `approval ${response.approvalId} is not open`);
-    const state = this.state((request ?? { sessionId: this.sessionOfResult(response.approvalId) }).sessionId);
+    const state = this.state(this.approvals.owner(response.approvalId)!.sessionId);
     if (response.decision === "allow-session" && !this.allowRemoteSessionGrants && !principal.pairedDevice) {
       throw racpError("FORBIDDEN", "remote session grants are not allowed by Host policy");
     }
-    const result = await this.approvals.resolve(response, principal, state.revision + 1);
-    if (!result.alreadyResolved) {
-      this.afterApproval(state, request?.turnId);
-      this.emit(state, "approval.resolved", result, { turnId: request?.turnId });
+    if (remembered) return { ...remembered, alreadyResolved: true };
+    try {
+      return await this.approvals.resolve(response, principal, () => state.revision + 1, result => {
+        this.afterApproval(state, request?.turnId);
+        this.emit(state, "approval.resolved", result, { turnId: request?.turnId });
+      });
+    } catch (error) {
+      const winner = this.approvals.result(response.approvalId);
+      if (winner && (principal.relay || winner.status !== "expired")) return { ...winner, alreadyResolved: true };
+      throw error;
     }
-    return result;
   }
 
-  async respondInput(principal: Principal, response: RacpInputResponse): Promise<{ inputId: string; status: "resolved" }> {
-    this.requireRole(principal, "input/respond");
-    let found: { state: SessionState; entry: { request: RacpInputRequest; original: AskToolRequest } } | undefined;
-    for (const state of this.states.values()) {
-      const entry = state.pendingInputs.get(response.inputId);
-      if (entry) found = { state, entry };
-    }
-    if (!found) throw racpError("NOT_FOUND", `input request ${response.inputId} is not open`);
-    const { state, entry } = found;
-    if (response.answers.length !== entry.request.questions.length) {
-      throw racpError("INVALID_ARGUMENT", "answers must match the number of questions");
-    }
-    await this.runtime.respondInput({
-      requestId: entry.original.requestId,
-      sessionId: entry.original.sessionId,
-      answers: response.answers,
-    });
-    state.pendingInputs.delete(response.inputId);
+  private readonly inputResults = new Map<string, { sessionId: string; status: "resolved" | "canceled" }>();
+
+  settledInput(sessionId: string, id: string) {
+    const result = this.inputResults.get(id);
+    return result?.sessionId === sessionId ? result : undefined;
+  }
+
+  inputOwner(id: string): string | undefined {
+    for (const state of this.states.values()) if (state.pendingInputs.has(id)) return state.id;
+    return this.inputResults.get(id)?.sessionId;
+  }
+
+  private settleInput(state: SessionState, inputId: string, status: "resolved" | "canceled") {
+    const entry = state.pendingInputs.get(inputId);
+    if (!entry) return;
+    state.pendingInputs.delete(inputId);
+    this.inputResults.set(inputId, { sessionId: state.id, status });
+    if (this.inputResults.size > 1000) this.inputResults.delete(this.inputResults.keys().next().value!);
     const turn = state.turns.get(entry.request.turnId);
-    if (turn && turn.status === "waiting_input") turn.status = "running";
-    this.emit(state, "input.resolved", { inputId: response.inputId, status: "resolved", by: principal.subject }, { turnId: entry.request.turnId });
-    return { inputId: response.inputId, status: "resolved" };
+    if (turn?.status === "waiting_input") turn.status = "running";
+    this.emit(state, "input.resolved", { inputId, status }, { turnId: entry.request.turnId });
+  }
+
+  async respondInput(principal: Principal, response: RacpInputResponse) {
+    this.requireRole(principal, "input/respond");
+    const { inputId, answers } = response;
+    const winner = this.inputResults.get(inputId);
+    if (winner) return { inputId, status: winner.status, alreadyResolved: true };
+    const sessionId = this.inputOwner(inputId);
+    if (!sessionId) throw racpError("NOT_FOUND", "unknown input");
+    const state = this.state(sessionId);
+    const entry = state.pendingInputs.get(inputId)!;
+    if (principal.relay && response.context.expectedRevision !== undefined && response.context.expectedRevision !== entry.request.revision) {
+      throw racpError("APPROVAL_STALE", "the answer targets an old input revision");
+    }
+    if (principal.relay && entry.original.expiresAt && Date.parse(entry.original.expiresAt) <= this.clock.now()) {
+      throw racpError("APPROVAL_EXPIRED", "the input deadline has passed");
+    }
+    const questions = entry.original.questions;
+    if (answers.length !== questions.length || answers.some((choices, i) => choices !== null &&
+      ((!questions[i].multiSelect && choices.length !== 1) || !choices.length || choices.some(choice =>
+        !choice.trim() || (questions[i].allowCustom === false && !questions[i].options.includes(choice)))))) {
+      throw racpError("INVALID_ARGUMENT", "answer is not offered by the question");
+    }
+    if (principal.relay && answers.some((answer, i) => answer?.some(choice => !questions[i].options.includes(choice)))) {
+      const turn = state.turns.get(entry.request.turnId);
+      const bound = await this.relayMode(principal.relay, sessionId, (await this.requireSession(sessionId)).permissionMode);
+      if (!turn?.relay || narrowerPermissionMode(turn.effectivePermissionMode, bound) !== turn.effectivePermissionMode) {
+        throw racpError("FORBIDDEN", "the active turn cannot accept remote input at this ceiling");
+      }
+    }
+    try {
+      const accepted = await this.runtime.respondInput({ requestId: inputId, sessionId, answers });
+      const stored = this.settledInput(sessionId, inputId);
+      if (stored) return { inputId, status: stored.status, alreadyResolved: accepted?.alreadyResolved === true };
+      if (principal.relay) throw racpError("APPROVAL_STALE", "the input waiter did not confirm the answer");
+    }
+    catch (error) {
+      const settled = this.inputResults.get(inputId);
+      if (settled) return { inputId, status: settled.status, alreadyResolved: true };
+      throw error;
+    }
+    this.settleInput(state, inputId, "resolved");
+    return { inputId, status: this.inputResults.get(inputId)?.status ?? "resolved" };
   }
 
   async history(
@@ -790,8 +884,7 @@ export class AgentHost {
       this.emit(state, "approval.resolved", closed, outcome.meta);
     }
     for (const [inputId] of state.pendingInputs) {
-      state.pendingInputs.delete(inputId);
-      this.emit(state, "input.resolved", { inputId, status: "canceled" }, outcome.meta);
+      this.settleInput(state, inputId, "canceled");
     }
     this.emit(state, outcome.kind, outcome.payload, outcome.meta);
     this.emitSessionChanged(state);
@@ -816,16 +909,21 @@ export class AgentHost {
         const turn = this.ensureTurn(state, record.id);
         this.dispatchingRuntimeTurns.set(sessionId, turn.id);
         try {
+          const bound = record.relay
+            ? narrowerPermissionMode(record.effectivePermissionMode, await this.relayMode(record.relay, sessionId, (await this.requireSession(sessionId)).permissionMode))
+            : record.effectivePermissionMode;
           const started = await this.runtime.prompt({
             sessionId,
             content: record.content,
             ...(record.sessionMessageId ? { sessionMessageId: record.sessionMessageId } : {}),
             ...(record.userMessageId ? { userMessageId: record.userMessageId } : {}),
             ...(record.attachments ? { attachments: record.attachments } : {}),
-            effectivePermissionMode: record.effectivePermissionMode,
+            effectivePermissionMode: bound,
             ...(record.idempotencyKey ? { idempotencyKey: record.idempotencyKey } : {}),
-            principal: { subject: record.principalSubject, roles: ["controller"] },
+            principal: { subject: record.principalSubject, roles: ["controller"], relay: record.relay },
           });
+          turn.effectivePermissionMode = started.permissionMode ?? bound;
+          turn.relay = record.relay;
           turn.runtimeTurnId = started.turnId;
           this.runtimeAliases.set(started.turnId, turn.id);
           if (isTerminal(turn.status)) {
@@ -899,7 +997,7 @@ export class AgentHost {
     if (!steer) return;
     for (let attempt = 0; attempt < PROMOTED_DELIVERY_ATTEMPTS; attempt += 1) {
       const head = this.queue.peek(state.id);
-      if (!head || head.priority === undefined) return;
+      if (!head || head.priority === undefined || head.relay) return; // A relay entry needs its own attested fence.
       const active = state.activeTurnId ? state.turns.get(state.activeTurnId) : undefined;
       if (!active || active.runtimeTurnId !== runtimeTurnId) {
         // The turn ended (or moved on) while the block was being delivered.
@@ -1117,7 +1215,8 @@ export class AgentHost {
       id: request.requestId,
       sessionId: state.id,
       turnId,
-      expiresAt: new Date(this.clock.now() + this.approvalLifetime(state)).toISOString(),
+      ...(request.expiresAt === undefined ? { expiresAt: new Date(this.clock.now() + this.approvalLifetime(state)).toISOString() } :
+        { revision: state.revision + 1, ...(request.expiresAt ? { expiresAt: request.expiresAt } : {}) }),
       ...(envelope.agentName ? { agentName: envelope.agentName } : {}),
       ...(envelope.parentToolCallId ? { parentToolCallId: envelope.parentToolCallId } : {}),
       questions: request.questions.map((question, index) => ({
@@ -1125,6 +1224,7 @@ export class AgentHost {
         question: question.question,
         options: question.options,
         multiSelect: question.multiSelect ?? false,
+        ...(question.allowCustom === undefined ? {} : { allowCustom: question.allowCustom }),
       })),
     };
   }
@@ -1199,12 +1299,6 @@ export class AgentHost {
     return this.state(sessionId);
   }
 
-  private sessionOfResult(approvalId: string): string {
-    for (const state of this.states.values()) {
-      if (this.approvals.result(approvalId) && state.turns.size >= 0) return state.id;
-    }
-    throw racpError("NOT_FOUND", `approval ${approvalId} is unknown`);
-  }
 
   private isBusy(state: SessionState): boolean {
     return this.isOccupied(state) || this.queue.size(state.id) > 0;

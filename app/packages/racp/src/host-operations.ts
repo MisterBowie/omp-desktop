@@ -81,8 +81,8 @@ export interface RacpTerminalAccess {
 
 export type RacpHostOperations = {
   sessions: RacpSessionCatalog;
-  projects: RacpProjectCatalog;
-  workspace: RacpWorkspaceAccess;
+  projects?: RacpProjectCatalog;
+  workspace?: RacpWorkspaceAccess;
   terminal?: RacpTerminalAccess;
   /** Owner-only: revoke a paired device (spec `session/revoke`). */
   revokeDevice?: (deviceId: string) => Promise<boolean>;

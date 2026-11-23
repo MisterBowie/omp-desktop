@@ -29,11 +29,12 @@ register(pathToFileURL(join(here, "helpers", "ts-import-hooks.mjs")));
 
 const { FakeProvider } = await import("../../../experiments/omp-bridge/lib/provider.mjs");
 const { writeModelsConfig } = await import("../../../experiments/omp-bridge/lib/models-config.mjs");
-const { OmpRuntimeSupervisor, ensureSessionStateDir, findPinnedLauncher } = await import(
+const { OmpRuntimeSupervisor, ensureSessionStateDir, findPinnedLauncher, verifyBundledRuntime } = await import(
   "../../../packages/omp-runtime/src/index.ts"
 );
 
-const LAUNCHER = findPinnedLauncher(here);
+const resources = process.env.OMP_SIDECAR_TEST_RESOURCES;
+const LAUNCHER = resources ? verifyBundledRuntime({ resourcesPath: resources }).path : findPinnedLauncher(here);
 const ABORT_FIXTURE = join(here, "fixtures", "omp-start-abort.ts");
 const THROW_FIXTURE = join(here, "fixtures", "omp-start-throw.ts");
 

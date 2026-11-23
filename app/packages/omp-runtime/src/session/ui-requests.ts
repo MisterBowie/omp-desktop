@@ -72,6 +72,7 @@ export type OmpUiRequest =
        * `runtime` — the runtime's own approval prompt (`["Approve","Deny"]`).
        */
       source: "gate" | "runtime";
+      timeoutMs?: number;
       descriptor: OmpApprovalDescriptor | null;
       title: string;
       options: string[];
@@ -406,7 +407,8 @@ export class OmpUiRequests {
     this.followUp = null;
     const cancelled: string[] = [];
     for (const frameId of [...this.pending.keys()]) {
-      if (this.cancel(frameId, reason, options)) cancelled.push(frameId);
+      this.cancel(frameId, reason, options);
+      cancelled.push(frameId);
     }
     return cancelled;
   }
@@ -429,7 +431,7 @@ export class OmpUiRequests {
     if (!entry) return false;
     this.pending.delete(requestId);
     entry.answered = true;
-    this.write({
+    const delivered = this.write({
       type: "extension_ui_response",
       id: requestId,
       cancelled: true,
@@ -443,7 +445,7 @@ export class OmpUiRequests {
       decision: "cancel",
       detail: reason,
     });
-    return true;
+    return delivered;
   }
 
   records(): readonly OmpUiRecord[] {
@@ -535,6 +537,7 @@ export function classifyUiRequest(frame: unknown): OmpUiRequest | null {
       if (descriptor || isNativeApprovalOptions(options)) {
         return {
           kind: "approval",
+          ...(typeof frame.timeout === "number" ? { timeoutMs: frame.timeout } : {}),
           frameId,
           source: descriptor ? "gate" : "runtime",
           descriptor,
@@ -558,6 +561,7 @@ export function classifyUiRequest(frame: unknown): OmpUiRequest | null {
       if (descriptor) {
         return {
           kind: "approval",
+          ...(typeof frame.timeout === "number" ? { timeoutMs: frame.timeout } : {}),
           frameId,
           source: "gate",
           descriptor,

@@ -602,7 +602,7 @@ function hasUi(context: DelegateLifecycleContext): boolean {
 export type ToolCallPolicySnapshot = Pick<
   DesktopCapabilityState,
   "mode" | "permissionMode" | "hostTools"
->;
+> & { relayBound?: boolean };
 
 export type ToolCallVerdict = { block: boolean; reason?: string; route: string };
 
@@ -625,7 +625,8 @@ async function raiseApproval(
       route: "no-ui",
     };
   }
-  const dialog = buildApprovalDialog(event, context, policy.timeoutMs, {
+  const timeout = policy.snapshot?.relayBound ? Math.min(policy.timeoutMs, DEFAULT_TIMEOUT_MS) : policy.timeoutMs;
+  const dialog = buildApprovalDialog(event, context, timeout, {
     risk: decision.risk,
     reason: decision.reason,
     ...(policy.snapshot
@@ -634,7 +635,9 @@ async function raiseApproval(
   });
   let choice: string | undefined;
   try {
-    choice = await context.ui.select(dialog.title, dialog.items, dialog.dialogOptions);
+    const items = policy.snapshot?.relayBound
+      ? dialog.items.filter(item => item.label !== OMP_APPROVAL_OPTIONS[1]) : dialog.items;
+    choice = await context.ui.select(dialog.title, items, dialog.dialogOptions);
   } catch (error) {
     return {
       block: true,
@@ -643,7 +646,7 @@ async function raiseApproval(
     };
   }
   if (choice === OMP_APPROVAL_OPTIONS[0]) return { block: false, route: "allow-once" };
-  if (choice === OMP_APPROVAL_OPTIONS[1]) {
+  if (!policy.snapshot?.relayBound && choice === OMP_APPROVAL_OPTIONS[1]) {
     policy.sessionAllowed.add(event.toolName);
     return { block: false, route: "allow-session" };
   }
@@ -710,6 +713,10 @@ export async function decideToolCall(
   }
   const snapshot = policy.snapshot;
   if (snapshot) {
+    // The proposal must carry this bound before it can create another turn.
+    if (snapshot.relayBound && ["submitplan", "submitgoal"].includes(event.toolName.toLowerCase())) {
+      return { block: true, reason: "remote proposal execution is unavailable", route: "remote-contract" };
+    }
     const contract = snapshot.mode === "plan" || snapshot.mode === "goal";
     if (contract && !contractAllowsTool(event.toolName, snapshot.hostTools, snapshot.mode)) {
       return {
@@ -748,7 +755,7 @@ export async function decideToolCall(
     const risk = toolRiskForCall(event.toolName, snapshot.hostTools);
     if (external) {
       if (snapshot.permissionMode === "auto") return { block: false, route: "external-allow" };
-      if (policy.sessionAllowed.has(event.toolName)) {
+      if (!snapshot.relayBound && policy.sessionAllowed.has(event.toolName)) {
         return { block: false, route: "external-grant" };
       }
       return raiseApproval(
@@ -766,7 +773,7 @@ export async function decideToolCall(
     ) {
       return { block: false, route: "accept-edits-allow" };
     }
-    if (policy.sessionAllowed.has(event.toolName)) return { block: false, route: "session-grant" };
+    if (!snapshot.relayBound && policy.sessionAllowed.has(event.toolName)) return { block: false, route: "session-grant" };
     return raiseApproval(
       event,
       context,
@@ -1491,6 +1498,7 @@ export default function ompDesktopGate(pi: ExtensionAPI): void {
               token: command.token,
               nativeSessionId: admission.nativeSessionId,
               snapshot: {
+                ...(admission.v === 2 ? { relayBound: true } : {}),
                 mode: admission.mode,
                 permissionMode: admission.permissionMode,
                 hostTools: admission.hostTools,
@@ -1784,6 +1792,7 @@ export default function ompDesktopGate(pi: ExtensionAPI): void {
       owned = {
         ...current,
         snapshot: {
+          ...current.snapshot,
           mode: transition.kind,
           permissionMode: current.snapshot.permissionMode,
           hostTools: transition.hostTools,

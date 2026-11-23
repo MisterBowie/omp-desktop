@@ -23,9 +23,10 @@ export function PermissionCard({
   const workspace = useAppStore((state) =>
     state.sessions.find((session) => session.id === permission.sessionId)?.projectPath,
   );
-  const [secondsLeft, setSecondsLeft] = useState(() =>
-    permissionSecondsLeft(permission.receivedAt),
-  );
+  const secondsRemaining = () => permission.expiresAt
+    ? Math.max(0, Math.ceil((Date.parse(permission.expiresAt) - Date.now()) / 1000))
+    : permissionSecondsLeft(permission.receivedAt);
+  const [secondsLeft, setSecondsLeft] = useState(secondsRemaining);
   const [resolving, setResolving] = useState(false);
   const timeoutHandled = useRef(false);
 
@@ -54,14 +55,14 @@ export function PermissionCard({
 
   useEffect(() => {
     timeoutHandled.current = false;
-    const update = () => setSecondsLeft(permissionSecondsLeft(permission.receivedAt));
+    const update = () => setSecondsLeft(secondsRemaining());
     update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
-  }, [permission.receivedAt, permission.requestId]);
+  }, [permission.receivedAt, permission.expiresAt, permission.requestId]);
 
   useEffect(() => {
-    if (secondsLeft > 0 || timeoutHandled.current || resolving) return;
+    if (permission.expiresAt || secondsLeft > 0 || timeoutHandled.current || resolving) return;
     timeoutHandled.current = true;
     void resolve("deny");
   }, [resolving, secondsLeft]);
@@ -135,13 +136,13 @@ export function PermissionCard({
         >
           {t("permission.deny")}
         </Button>
-        <Button
+        {permission.allowSession !== false && <Button
           variant="secondary"
           disabled={resolving}
           onClick={() => void resolve("allow-session")}
         >
           {t("permission.allowSession")}
-        </Button>
+        </Button>}
         <Button
           variant="primary"
           disabled={resolving}

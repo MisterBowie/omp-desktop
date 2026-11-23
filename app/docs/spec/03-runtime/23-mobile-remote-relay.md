@@ -347,7 +347,8 @@ Index resurfaced IDs once. Rust `permissions.pending` alone cannot enumerate OMP
   runtime deadline. If a native wait supplies no deadline, the desktop enforces this cap and
   delivers the denial. The 30-minute remote broker default would outlive the blocked gate.
   Attaching, resurfacing, disconnecting or answering on another device cannot extend a wait. Ask
-  cards follow the actual input waiter's lifecycle. For a plan use the host-core proposal's own
+  cards follow the actual input waiter's lifecycle. A mobile input carries its request revision and
+  omits `expiresAt` when the waiter has no deadline. For a plan use the host-core proposal's own
   absolute expiry (currently 30 minutes). It can survive the submitting turn. A tool timeout never
   expires a pending plan.
 - Atomically validate device role/scope, request identity and generation or proposal version,
