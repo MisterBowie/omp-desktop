@@ -42,6 +42,10 @@ storage, scoped to that relay. Only desktop control/data upgrades send
 bounded slot on an online route. Every RACP action still requires desktop authentication.
 Installation credential rotation invalidates the old bearer and retains the installation's counters.
 Revoking it closes its sockets. Enrollment throttles apply before a credential exists.
+The desktop sends the current bearer to the same authority for both management requests.
+`POST /v1/installations/{installationId}/rotate` returns `200 {installationToken}` once with
+`Cache-Control: no-store`. `DELETE /v1/installations/{installationId}` returns `204` after revocation.
+An invalid or stale bearer receives `401`.
 
 **Counting rules.** One installation has one control socket and up to the operator's configured
 number of simultaneous phone connections. Reserve one logical slot per C before upgrade, including
@@ -60,7 +64,8 @@ Reconnects, token rotation, node changes and process restarts cannot reset a liv
 traffic when ownership or remaining budget cannot be established. Reject a whole over-budget message
 before forwarding any of it. Healthy installations keep their own budgets. MR2 uses small
 configurable limits in tests. Official amounts, window length and regional budgets are operations
-decisions.
+decisions. MR2 supports persistent metering on one node. Multi-node admission requires a shared
+transactional store and fenced route ownership.
 
 | Condition | Wire result and endpoint action |
 |---|---|

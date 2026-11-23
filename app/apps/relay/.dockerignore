@@ -1,0 +1,10 @@
+# Modified by OMP Desktop, 2026-11-22. Apache-2.0.
+_build
+deps
+.git
+test
+scripts
+README.md
+data
+erl_crash.dump
+tmp

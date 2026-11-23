@@ -1,0 +1,25 @@
+{
+  "hello": {
+    "type": "e2ee_hello",
+    "key": "yjXe9a5WzsM9wgNnMasUiWvEx127B6Yfh5+OOvpMeUQ=",
+    "protected": {
+      "v": 1,
+      "message": "yjXe9a5WzsM9wgNnMasUiWvEx127B6Yfh5+OOvpMeUTMQLmSkaqTTxmXWG87WFLmtPQ="
+    }
+  },
+  "ready": {
+    "type": "e2ee_ready",
+    "protected": {
+      "v": 1,
+      "message": "levGDSsfpnLB9GqKomXvUb/jjnzLOexb40Bp8USAiEPC1UVwdvT7G2qQW1mSgmYwYoU="
+    }
+  },
+  "auth": "ALHhAMLdzMeLQUjIW/oKffzYlqD4QaxQnHNIx5BNLk3057/HCq82h2QwCou8i3PtJ7/N6QzQFh/Tef4NmRj4w+hrwvVhhkS+Hd45fuH+UjMkM7qrSV1/n0+XyI27nOO2i4nC9NDJw/ozLykrRD7QluNSP1mGwrjh93cgR2SXP2/KElyGzR1lYBoYBYdFnXJpocGxj/vXrSRDBYJy/epoSWEzWsIcvoLTNB7fZdT18/UJBmY=",
+  "reply": "AHpVKEedPEGBCTPXJK4UjSwXcBpN7IfPTlffjJZRty+W3j1rkvsHjihMfANJS3U5Y0IUuz4ECIXe3xM4XjtM8aMHTmbUSmaI9lvb5zQELTIAH7tm7zAI6+XbMYnOkt/eBdIWfa/inlxvCTLQaWh9XNi5y+cXvjW5SdUT2A==",
+  "markers": [
+    "vector-only",
+    "fixture-device-only",
+    "fixture-pairing-only",
+    "fixture-racp-content-only"
+  ]
+}
