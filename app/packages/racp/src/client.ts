@@ -54,6 +54,7 @@ export type RacpClientOptions = {
   onReconnected?: (client: RacpClient) => Promise<void> | void;
   log?: (level: "info" | "warn", message: string, data?: Record<string, unknown>) => void;
   requestTimeoutMs?: number;
+  maxReceiveBytes?: number;
   reconnect?: { enabled: boolean; baseDelayMs?: number; maxDelayMs?: number; maxAttempts?: number };
   sleep?: (ms: number) => Promise<void>;
 };
@@ -167,6 +168,7 @@ export class RacpClient {
       protocolVersion: RACP_PROTOCOL_VERSION,
       client: this.options.client,
       bindings: ["RACP-WS"],
+      ...(this.options.maxReceiveBytes ? {maxReceiveBytes: this.options.maxReceiveBytes} : {}),
       capabilities: { eventReplay: true, approvals: true, inputRequests: true, turnQueue: true, hostEvents: true, history: true, terminal: true },
     };
     const result = await this.send<RacpInitializeResult>(transport, "connection/initialize", params);

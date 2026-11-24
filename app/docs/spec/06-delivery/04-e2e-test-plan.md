@@ -8484,7 +8484,7 @@ identify the platform validation still needed.
 
 ## R30 mobile remote control
 
-All scenarios below are planned. MR2 uses a local relay candidate, two anonymous test installations
+MR3b assertions marked **Verified** ran on 2026-11-24. Pairing and handset coverage remain scheduled for MR3c and MR4. MR2 uses a local relay candidate, two anonymous test installations
 and controlled quotas. MR3 adds an isolated desktop, real OMP, a CLI and a local scripted model. MR4
 uses that environment with the bundled Capacitor app. Each expected outcome is the acceptance
 condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-relay.md) ·
@@ -8537,7 +8537,7 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
 
 ### E2E-MOBILE-operation-allowlist
 
-- **MR3a** uses pre-issued scoped devices for all four roles and tests denials before dispatch. **MR3b** verifies model views, switching and unavailable bindings, child scope and inert result text when native history is available. **MR3c** supplies the QR-issued owner.
+- **MR3a** uses pre-issued scoped devices for all four roles and tests denials before dispatch. **MR3b — Verified** Current and selectable models, model switching, unsupported bindings, child scope and action-looking text in a native tool result. **MR3c** supplies the QR-issued owner.
 - **MR3** Use scoped viewer, controller, approver and QR owner credentials. Read models and switch
   one authorized binding. Try an unavailable model, another session's child/request, project
   registration, file/diff, terminal, attachment, provider and ceiling writes. Include action-looking
@@ -8548,7 +8548,7 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
 
 ### E2E-MOBILE-owner-settles-approvals
 
-- **MR3a** verifies tool and input waiters, including desktop-first decisions, repeated answers and the actual deadline. **MR3b** verifies durable plan outcomes in E2E-MOBILE-versioned-plan-decision.
+- **MR3a** verifies tool and input waiters, including desktop-first decisions, repeated answers and the actual deadline. **MR3b — Verified** Desktop and phone decisions share a durable outcome in E2E-MOBILE-versioned-plan-decision.
 - **MR3** Drive both a descriptor-bearing gate request and native Approve/Deny. Allow and deny from
   each end, race opposite decisions, disconnect, expire the waiter, then answer a custom/skip ask
   card. Keep the turn alive on a second card after a desktop-first allow.
@@ -8558,7 +8558,7 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
 
 ### E2E-MOBILE-versioned-plan-decision
 
-- **MR3b** verifies this scenario after native plan reads and decisions are available.
+- **MR3b — Verified** The CLI assembled the reviewed UTF-8 body, checked its SHA-256 and exercised approval, rejection, expiry, race and ceiling handling against host-core.
 - **MR3** Submit a native plan, let the submitting turn finish and reconnect to its pending
   snapshot. Read a paged body. Race desktop reject with phone approve, then try stale version,
   expired proposal and an above-ceiling mode on fresh fixtures.
@@ -8568,7 +8568,7 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
 
 ### E2E-MOBILE-gate-ceiling
 
-- **MR3a** verifies the real write gate at start, model retry, dequeue and recovery, the stored device and admission bound, and device revalidation after restore. **MR3b** verifies steering, model or mode changes and approved plan execution against that ceiling.
+- **MR3a** verifies the real write gate at start, model retry, dequeue and recovery, the stored device and admission bound, and device revalidation after restore. **MR3b — Verified** Steering, model and mode changes, and approved plan execution were checked at the active gate.
 - **MR3** Set the session to auto and the relay ceiling to ask. Try direct and queued writes, steer
   a wider local turn, change model/mode and approve a plan. Lower a formerly raised ceiling while
   work is queued. Observe the real tool gate and filesystem.
@@ -8578,7 +8578,7 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
 
 ### E2E-MOBILE-resume-and-resync
 
-- **MR3a** checks scoped live tool and input waiters at attach. **MR3b** verifies the native history, children, pending plans, filtered replay and snapshot convergence below.
+- **MR3a** checks scoped live tool and input waiters at attach. **MR3b — Verified** Native history, children, pending plans, filtered replay, scope epochs and snapshot convergence were observed through the relay.
 - **MR3** Drop a subscribed CLI during a child tool call and compare reconnect with a continuous
   observer. Then evict the cursor, restart the Host into a new epoch, and attach a fresh broker
   while a tool/input or plan is open. Race a resolution against snapshot construction.
@@ -8589,7 +8589,7 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
 
 ### E2E-MOBILE-turn-control
 
-- **MR3a** verifies start and queue, idempotent send, stop and interrupt by turn ID, child reclamation and the terminal target after promotion. **MR3b** verifies steer delivery, duplicate steer and stale expected-turn rejection.
+- **MR3a** verifies start and queue, idempotent send, stop and interrupt by turn ID, child reclamation and the terminal target after promotion. **MR3b — Verified** The CLI observed one delivery after a duplicate steer and a conflict for the old turn ID.
 - **MR3** Send text, queue a second turn, steer the first by its displayed ID, retry the same
   mutation key after a lost response, and interrupt a running tool with an owned child process. Try
   the old ID after the queue advances.

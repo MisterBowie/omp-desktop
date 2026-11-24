@@ -345,13 +345,14 @@ export class OmpEventConverter {
     };
     // Both payload keys are always present, so the envelope is measured with
     // empty placeholders and each payload charges only its bytes above them.
-    const budget = newRowBudget({ ...fixed, content: "", toolResult: "" });
+    const budget = newRowBudget({ ...fixed, content: "", toolResult: "", truncated: true });
     if (message.details === undefined) {
       // A text-only result: the renderer reads the row's `content` field when
       // `toolResult` is empty, so the text is represented once, not twice.
       return {
         ...fixed,
         content: boundFieldText(this.contentText(message.content), budget),
+        ...(budget.truncated ? { truncated: true } : {}),
         toolResult: "",
       };
     }
@@ -688,7 +689,7 @@ export class OmpEventConverter {
       content: "",
       ...(thinking ? { thinking: "" } : {}),
     };
-    const budget = newRowBudget(skeleton);
+    const budget = newRowBudget({ ...skeleton, truncated: true });
     // Allocation priority: the final answer (`content`) is the only part a
     // reader must never lose, so it is charged first; reasoning (`thinking`)
     // takes whatever remains. A huge reasoning block can therefore never erase
@@ -699,6 +700,7 @@ export class OmpEventConverter {
     return {
       ...fixed,
       content: boundedContent,
+      ...(budget.truncated ? { truncated: true } : {}),
       ...(boundedThinking ? { thinking: boundedThinking } : {}),
     };
   }

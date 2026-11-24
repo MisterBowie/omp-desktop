@@ -277,7 +277,7 @@ never resubmits an in-flight mutation automatically.
   recording returns an explicit read error. Mark a redacted or size-limited detail as such. A
   truncated live event points to its stable native item. The same read with an exclusive `itemId`
   selector (instead of `beforeItemId`) returns that single item under the frame limit, or a bounded
-  redacted projection marked `truncated:true` if the full detail exceeds it.
+  redacted projection marked `truncated:true` if the full detail exceeds it. A completed live message may carry an opaque native lookup ID and its provisional `liveItemId`. Resolve the lookup on the active branch and return the durable row ID. An absent or ambiguous match expires the cursor. Native rows omit `turnId` when the recording does not supply it.
 - `subagent/list({sessionId,cursor?,limit?}) → {children,nextCursor?}` returns bounded entries with
   child ID, parent tool-call ID, name and status.
   `subagent/read({sessionId,subagentId,cursor?,limit?}) → {items,nextCursor?,reset}` returns

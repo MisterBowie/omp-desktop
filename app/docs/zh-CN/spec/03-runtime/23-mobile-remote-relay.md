@@ -172,6 +172,7 @@ MR3 必须使用固定 fixture 中 `cacophony.txt` 和 `noise-c-basic.txt` 两�
 - `session/history({sessionId,beforeItemId?,itemId?,limit?}) → {items,hasMore,revision}` 读取 `sessionGet → withOmpHistory → readHistory`。
   attach 返回最新一页原生记录。传入该页最旧的稳定条目 ID 读取更早的一页，**不含**边界项，页内从旧到新。省略 ID 时按基础规范第 7.6 节取快照边界。每页最多 200 项，同时受协商字节数约束。
   桌面将稳定 ID 映射到原生窗口，按 ID 合并实时与原生替换项，保留消息/工具 ID、父调用、子智能体名、结构化结果和错误。边界无效返回 `CURSOR_EXPIRED`，原生记录不可读时显式报错。
+  已完成的实时消息可携带原生查询用的不透明 ID 和临时行的 `liveItemId`。在活动分支唯一匹配时返回持久行 ID，缺失或歧义使游标失效。原生记录未提供回合 ID 时省略 `turnId`。
   详情经过脱敏或限长时须标明。被截断的实时事件须能指向稳定原生条目。同一方法允许单独指定 `itemId`（与 `beforeItemId` 互斥），在帧上限内返回这一条完整记录。
   过大时返回带 `truncated:true` 的有界脱敏投影。
 - `subagent/list({sessionId,cursor?,limit?}) → {children,nextCursor?}` 返回有界列表，包括子 ID、父工具调用 ID、名称与状态。

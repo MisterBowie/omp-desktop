@@ -13,6 +13,7 @@ import { testStorage } from "./mobile-relay/fixture.mjs";
 
 register(new URL("./helpers/ts-import-hooks.mjs", import.meta.url));
 const { MobileDeviceStore, RelayVault, readRelaySettings } = await import("../electron/main/mobile-relay/storage.ts");
+const { createMobileTranscripts } = await import("../electron/main/mobile-relay/transcripts.ts");
 const { attachDataSocket } = await import("../electron/main/mobile-relay/data-channel.ts");
 const url = "wss://relay.invalid/ws";
 const wireId = (bytes = 16) => randomBytes(bytes).toString("base64url");
@@ -82,4 +83,28 @@ test("an RPC received while the protected auth preface is pending never reaches 
   pending.resolve(null); await nextTick();
   assert.deepEqual(closed, [4001]); assert.equal(accepts, 0); assert.deepEqual(frames, []);
   phone.dispose();
+});
+
+test("native history applies the 200-row cap, exclusive cursor, negotiated bytes and stable item reads", async () => {
+  const messages = Array.from({ length: 405 }, (_, i) =>
+    ({ id: "e" + i, createdAt: "2026-01-01T00:00:00Z", role: "user", content: "消息" + i }));
+  const data = createMobileTranscripts(async (_channel, [request]) => {
+    const center = messages.findIndex(m => m.id === request.messageAround);
+    const start = center < 0 ? Math.max(0, messages.length - request.messageLimit) : Math.max(0, center - Math.floor(request.messageLimit / 2));
+    return {session: {messages: messages.slice(start, start + request.messageLimit), messageStart: start}};
+  });
+  const recent = await data.history("s", {limit:1000}, 100000);
+  assert.equal(recent.items.length, 200);
+  assert.equal(recent.items[0].id, "e205");
+  const prior = await data.history("s", {beforeItemId:"e205", limit:1000}, 100000);
+  assert.equal(prior.items[0].id, "e5");
+  assert.equal(prior.items.at(-1).id, "e204");
+  const bounded = await data.history("s", {beforeItemId:"e205", limit:200}, 1000);
+  assert.ok(Buffer.byteLength(JSON.stringify(bounded.items)) <= 1000 && bounded.items.length < 200);
+  Object.assign(messages[404], {role:"tool", content:"细节".repeat(4000), isError:true, toolCallId:"tool", parentToolCallId:"parent", agentName:"child"});
+  const [row] = (await data.history("s", {itemId:"e404"}, 1000)).items;
+  assert.equal(row.truncated, true);
+  assert.deepEqual([row.id, row.parentToolCallId, row.agentName, row.content.isError], ["e404","parent","child",true]);
+  assert.ok(Buffer.byteLength(JSON.stringify(row)) <= 1000);
+  await assert.rejects(data.history("s", {itemId:"withdrawn"}, 1000), e => e.code === "CURSOR_EXPIRED");
 });

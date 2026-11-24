@@ -20,6 +20,7 @@ import type { RacpConnection } from "./server.js";
 
 export type OperationContext = {
   connection: RacpConnection;
+  mobileHub?: import("@pi-desktop/agent-host").EventHub;
   principal: Principal;
   agentHost: AgentHost;
   operations: RacpHostOperations;
@@ -100,7 +101,7 @@ const TerminalResizeParams = Type.Object({
 const TerminalIdParams = Type.Object({ terminalId: Type.String({ minLength: 1 }) });
 const PairParams = Type.Object({ deviceLabel: Type.Optional(Type.String()) });
 
-function check<T extends Type.TSchema>(schema: T, params: unknown): Type.Static<T> {
+export function check<T extends Type.TSchema>(schema: T, params: unknown): Type.Static<T> {
   if (!Value.Check(schema, params)) {
     const first = Value.Errors(schema, params)[Symbol.iterator]().next().value as { path?: string; message?: string } | undefined;
     throw new RacpError("INVALID_ARGUMENT", `invalid params${first?.path ? ` at ${first.path}` : ""}: ${first?.message ?? "schema mismatch"}`);
@@ -207,15 +208,22 @@ export function createOperations(): Map<RacpOperation, OperationHandler> {
         details: { limit: context.limits.maxSubscriptionsPerConnection },
       });
     }
-    const result = context.agentHost.subscribe(
-      context.principal,
+    let closed = false;
+    let id: string | undefined;
+    const subscribe = context.mobileHub ? context.mobileHub.subscribe.bind(context.mobileHub) : context.agentHost.subscribe.bind(context.agentHost, context.principal);
+    const result = subscribe(
       { scope: input.scope, ...(input.sessionId ? { sessionId: input.sessionId } : {}), ...(input.after ? { after: input.after } : {}) },
       {
         deliver: (envelope) => context.deliverEvent(envelope),
-        close: (error, lastSafeCursor) => context.closeSubscription(result.subscriptionId, error, lastSafeCursor),
+        close: (error, lastSafeCursor) => {
+          closed = true;
+          queueMicrotask(() => { if (id) context.closeSubscription(id, error, lastSafeCursor); });
+        },
       },
     );
-    context.connection.subscriptions.set(result.subscriptionId, {
+    id = result.subscriptionId;
+    if (!closed) context.connection.subscriptions.set(result.subscriptionId, {
+      hub: context.mobileHub,
       id: result.subscriptionId,
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     });
@@ -226,12 +234,12 @@ export function createOperations(): Map<RacpOperation, OperationHandler> {
     const subscription = context.connection.subscriptions.get(input.subscriptionId);
     if (!subscription) return { removed: false };
     context.connection.subscriptions.delete(input.subscriptionId);
-    return { removed: context.agentHost.unsubscribe(subscription.id, subscription.sessionId) };
+    return { removed: subscription.hub ? subscription.hub.unsubscribe(subscription.id) : context.agentHost.unsubscribe(subscription.id, subscription.sessionId) };
   });
   handlers.set("events/ack", async (context, params) => {
     const input = check(Type.Object({ subscriptionId: Type.String({ minLength: 1 }), sequence: Type.Integer({ minimum: 0 }) }), params);
     if (context.connection.subscriptions.has(input.subscriptionId)) {
-      context.agentHost.ack(input.subscriptionId, input.sequence);
+      (context.connection.subscriptions.get(input.subscriptionId)?.hub ?? context.agentHost).ack(input.subscriptionId, input.sequence);
     }
     return { ok: true };
   });

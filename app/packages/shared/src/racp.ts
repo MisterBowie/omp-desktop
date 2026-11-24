@@ -231,7 +231,8 @@ export function eventEnvelopeSequencingIsValid(envelope: RacpEventEnvelope): boo
 
 export const RacpItemSummarySchema = Type.Object({
   id: Type.String({ minLength: 1 }),
-  turnId: Type.String({ minLength: 1 }),
+  turnId: Type.Optional(Type.String({ minLength: 1 })),
+  truncated: Type.Optional(Type.Boolean()),
   itemType: RacpItemTypeSchema,
   status: Type.Union([Type.Literal("streaming"), Type.Literal("completed")]),
   sequence: Type.Optional(Type.Integer({ minimum: 1 })),
@@ -378,6 +379,16 @@ export const RacpProjectSummarySchema = Type.Object({
 });
 export type RacpProjectSummary = Static<typeof RacpProjectSummarySchema>;
 
+export const RacpPendingPlanSchema = Type.Object({
+  kind: Type.Literal("plan"),
+  id: Type.String(), approvalId: Type.String(), proposalId: Type.String(),
+  sessionId: Type.String(), turnId: Type.String(), toolCallId: Type.String(),
+  version: Type.Integer({ minimum: 1 }), revision: Type.Integer({ minimum: 1 }),
+  title: Type.String(), question: Type.String(), expiresAt: Type.Optional(Type.String()),
+  allowedPermissionModes: Type.Array(RacpPermissionModeSchema),
+});
+export type RacpPendingPlan = Static<typeof RacpPendingPlanSchema>;
+
 export const RacpSessionSnapshotSchema = Type.Object({
   session: RacpSessionSchema,
   activeTurn: Type.Optional(RacpTurnSchema),
@@ -386,6 +397,8 @@ export const RacpSessionSnapshotSchema = Type.Object({
   activeItems: Type.Array(RacpItemSummarySchema),
   pendingApprovals: Type.Array(RacpApprovalRequestSchema),
   pendingInputs: Type.Array(RacpInputRequestSchema),
+  pendingPlans: Type.Optional(Type.Array(RacpPendingPlanSchema)),
+  replacedLiveMessageIds: Type.Optional(Type.Array(Type.String())),
   hasMoreHistory: Type.Boolean(),
   cursor: RacpCursorSchema,
   revision: Type.Integer({ minimum: 0 }),
@@ -520,7 +533,7 @@ export type RacpOperationRole = RacpRole | "authenticated";
 export type RacpOperationSpec = {
   role: RacpOperationRole;
   /** `v1` ships first; `remote-host` is the v1.1 profile required by rollout R2. */
-  profile: "v1" | "remote-host";
+  profile: "v1" | "remote-host" | "mobile";
   mutation: boolean;
 };
 
@@ -534,6 +547,11 @@ export const RACP_OPERATIONS = {
   "session/create": { role: "controller", profile: "v1", mutation: true },
   "session/attach": { role: "viewer", profile: "v1", mutation: false },
   "session/history": { role: "viewer", profile: "v1", mutation: false },
+  "subagent/list": { role: "viewer", profile: "mobile", mutation: false },
+  "subagent/read": { role: "viewer", profile: "mobile", mutation: false },
+  "plan/pending": { role: "viewer", profile: "mobile", mutation: false },
+  "session/models": { role: "viewer", profile: "mobile", mutation: false },
+  "turn/steer": { role: "controller", profile: "mobile", mutation: true },
   "events/subscribe": { role: "viewer", profile: "v1", mutation: false },
   "events/unsubscribe": { role: "viewer", profile: "v1", mutation: false },
   "events/ack": { role: "viewer", profile: "v1", mutation: false },

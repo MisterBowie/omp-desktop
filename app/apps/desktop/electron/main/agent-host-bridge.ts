@@ -48,6 +48,7 @@ type HostLike = {
 
 export type AgentHostBridgeOptions = {
   invoke: IpcInvoke;
+  mobilePlans?: import("./mobile-relay/plans").MobilePlans;
   relayAuthority?: import("@pi-desktop/agent-host").RelayAuthority;
   channels: typeof IPC.invoke;
   getHost: () => HostLike | null;
@@ -148,6 +149,7 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
           {
             sessionId: request.sessionId,
             expectedTurnId: request.turnId,
+            ...(request.principal.relay ? { relayOrigin: request.principal.relay, permissionMode: request.permissionMode } : {}),
             content: request.content,
             ...(request.sessionMessageId ? { messageId: request.sessionMessageId } : {}),
             ...(request.attachments ? { attachments: request.attachments } : {}),
@@ -155,6 +157,10 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
         ])) as { accepted?: boolean } | undefined;
         return { accepted: result?.accepted !== false };
       } catch (error) {
+        if (request.principal.relay) {
+          if ((error as { errorCode?: string }).errorCode === "TURN_NOT_FOUND") throw new RacpError("CONFLICT", "the displayed turn has ended");
+          throw error;
+        }
         options.log("warn", "agent host steer failed", {
           sessionId: request.sessionId,
           turnId: request.turnId,
@@ -181,6 +187,12 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
     async respondInput(resolution: AskToolResolution) {
       const result = await options.invoke(options.channels.askToolResolve, [resolution]) as { alreadyResolved?: boolean } | undefined;
       return { alreadyResolved: result?.alreadyResolved === true };
+    },
+    async respondRelayInput(resolution, relayOrigin, permissionMode, expectedTurnId) {
+      return await options.invoke(options.channels.askToolResolve, [{ ...resolution, relayOrigin, permissionMode, expectedTurnId }]) as { alreadyResolved?: boolean };
+    },
+    async activity(sessionId) {
+      return await options.invoke(options.channels.agentGetStatus, [sessionId, true]) as Awaited<ReturnType<NonNullable<RuntimePort["activity"]>>>;
     },
     async resurfaceRequests(sessionId: string) {
       await options.invoke(options.channels.ompResurfaceOpenRequests, [sessionId]);
@@ -319,6 +331,7 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
 
   return {
     agentHost,
+    mobilePlans: options.mobilePlans,
     recheckRelay: options.relayAuthority,
     queue,
     /** A ledger stores the actual durable turn, which can differ from a queue ID. */

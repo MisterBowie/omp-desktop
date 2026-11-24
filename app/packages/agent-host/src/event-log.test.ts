@@ -133,7 +133,7 @@ describe("EventHub", () => {
     events.publish(draft("item.completed", "s1"));
     expect(delivered).toEqual(["item.completed:1", "item.completed:2"]);
     expect(closed?.error.code).toBe("CLIENT_TOO_SLOW");
-    expect(closed?.sequence).toBe(2);
+    expect(closed?.sequence).toBe(0);
     expect(events.subscriptionCount()).toBe(0);
   });
 

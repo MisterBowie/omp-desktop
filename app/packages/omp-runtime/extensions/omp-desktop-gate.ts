@@ -714,7 +714,7 @@ export async function decideToolCall(
   const snapshot = policy.snapshot;
   if (snapshot) {
     // The proposal must carry this bound before it can create another turn.
-    if (snapshot.relayBound && ["submitplan", "submitgoal"].includes(event.toolName.toLowerCase())) {
+    if (snapshot.relayBound && ["submitgoal", "entergoalmode"].includes(event.toolName.toLowerCase())) {
       return { block: true, reason: "remote proposal execution is unavailable", route: "remote-contract" };
     }
     const contract = snapshot.mode === "plan" || snapshot.mode === "goal";

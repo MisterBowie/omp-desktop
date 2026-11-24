@@ -440,7 +440,6 @@
     "type": "object",
     "required": [
       "id",
-      "turnId",
       "itemType",
       "status",
       "createdAt",
@@ -454,6 +453,9 @@
       "turnId": {
         "type": "string",
         "minLength": 1
+      },
+      "truncated": {
+        "type": "boolean"
       },
       "itemType": {
         "anyOf": [
@@ -888,7 +890,6 @@
           "type": "object",
           "required": [
             "id",
-            "turnId",
             "itemType",
             "status",
             "createdAt",
@@ -902,6 +903,9 @@
             "turnId": {
               "type": "string",
               "minLength": 1
+            },
+            "truncated": {
+              "type": "boolean"
             },
             "itemType": {
               "anyOf": [
@@ -954,7 +958,6 @@
           "type": "object",
           "required": [
             "id",
-            "turnId",
             "itemType",
             "status",
             "createdAt",
@@ -968,6 +971,9 @@
             "turnId": {
               "type": "string",
               "minLength": 1
+            },
+            "truncated": {
+              "type": "boolean"
             },
             "itemType": {
               "anyOf": [
@@ -1243,6 +1249,92 @@
               "minItems": 1
             }
           }
+        }
+      },
+      "pendingPlans": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "kind",
+            "id",
+            "approvalId",
+            "proposalId",
+            "sessionId",
+            "turnId",
+            "toolCallId",
+            "version",
+            "revision",
+            "title",
+            "question",
+            "allowedPermissionModes"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "plan"
+            },
+            "id": {
+              "type": "string"
+            },
+            "approvalId": {
+              "type": "string"
+            },
+            "proposalId": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "turnId": {
+              "type": "string"
+            },
+            "toolCallId": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "title": {
+              "type": "string"
+            },
+            "question": {
+              "type": "string"
+            },
+            "expiresAt": {
+              "type": "string"
+            },
+            "allowedPermissionModes": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "ask"
+                  },
+                  {
+                    "type": "string",
+                    "const": "accept-edits"
+                  },
+                  {
+                    "type": "string",
+                    "const": "auto"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "replacedLiveMessageIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
         }
       },
       "hasMoreHistory": {

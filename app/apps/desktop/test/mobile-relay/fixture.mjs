@@ -20,6 +20,9 @@ import { openPhone } from "./phone.mjs";
 register(new URL("../helpers/ts-import-hooks.mjs", import.meta.url));
 const main = path => import(new URL("../../electron/main/" + path + ".ts", import.meta.url));
 const { createAgentHostBridge } = await main("agent-host-bridge");
+register(new URL("./electron-shell-loader.mjs", import.meta.url));
+const { registerSessionIpc } = await main("ipc/session-ipc");
+const { buildPlanRuntime } = await import("../helpers/plan-runtime.mjs");
 const { registerAgentIpc } = await main("ipc/agent-ipc");
 const { createAgentEventFanout } = await main("runtime/agent-event-fanout");
 const { createEngineRouter } = await main("runtime/engine-router");
@@ -55,7 +58,7 @@ export function testStorage() {
   };
 }
 
-export async function fixture() {
+export async function fixture({ limits } = {}) {
   const resources = process.env.OMP_E2E_PACKAGED_RESOURCES ?? "/Applications/OMP Desktop.app/Contents/Resources";
   const gate = process.env.OMP_E2E_GATE;
   const tlsKey = process.env.OMP_E2E_TLS_KEY, cert = process.env.NODE_EXTRA_CA_CERTS;
@@ -89,12 +92,19 @@ export async function fixture() {
   const host = new HostProcess({ binaryPath: join(resources, "bin/pi-desktop-host-core"), dataDir, onStderr() {} });
 
   const storage = testStorage(), phones = [], terminal = [], desktop = [], raw = [], errors = [];
+  const expiryEvents = [];
   const settings = { native: false, timeout: undefined };
   const handlers = new Map();
-  const invoke = (channel, args) => handlers.get(channel)(...args);
+  const hooks = new Map();
+  const invoke = async (channel, args) => {
+    const result = await handlers.get(channel)(...args);
+    await hooks.get(channel)?.(result);
+    return result;
+  };
   const getHost = () => host;
   const logger = { app() {}, flushChild() {} };
-  let bridge, broker, relay, route, store, id;
+  let bridge, broker, relay, route, store, id, plans;
+  host.onNotification((method, params) => { if (method === "plans.changed") relay?.plans.changed(params.proposal); });
   const close = async () => {
     for (const phone of phones) { await phone.client.close(); phone.socket.terminate(); }
     relay?.close();
@@ -113,11 +123,11 @@ export async function fixture() {
     await host.call("session.configure", { id, mode: "agent", permissionMode: "auto" });
     const fan = createAgentEventFanout({ isStaleTerminalEvent: () => false, ingest: e => broker.ingest(e), send: e => desktop.push(e) });
     bridge = createOmpSessionBridge({
-      createSupervisor() {
+      createSupervisor(spec) {
         const s = new OmpRuntimeSupervisor({ desktopStateRequired: true, dataRoot: dataDir, launcherPath: launcher,
-          expectedRuntimeVersion: provenance.ompVersion, sessionDir, args: ["--model", "m1fake/local-model", "--trusted-extension", gate],
+          expectedRuntimeVersion: provenance.ompVersion, sessionDir, args: ["--model", "m1fake/" + spec.modelId, "--trusted-extension", gate],
           prepareRun(paths) {
-            writeModelsConfig(paths.agentDir, { baseUrl: provider.baseUrl });
+            writeModelsConfig(paths.agentDir, { baseUrl: provider.baseUrl, modelId: spec.modelId });
             if (settings.native) writeFileSync(join(paths.agentDir, "config.yml"), "tools:\n  approval:\n    write: prompt\n");
           },
           runtimeFactory: async options => {
@@ -136,26 +146,34 @@ export async function fixture() {
       } },
       hostTools: createOmpHostToolAdapter({ plugins: { getTools: () => [], getSkills: () => [] }, userMcp: { toolsForProject: async () => [] },
         pluginActiveInProject: () => false, plans: createHostPlansEndpoints(getHost) }),
+      persistConfig: ({ sessionId, ...fields }) => host.call("session.configure", { id: sessionId, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null)) }),
       hostTurns: createOmpHostTurnLifecycle(getHost),
       persistNativeSession: info => host.call("session.bindEngine", { id: info.sessionId, adapterVersion: ENGINE_ADAPTER_VERSION,
         runtimeVersion: info.runtimeVersion, nativeSessionId: info.nativeSessionId, nativeSessionPath: info.nativeSessionPath }),
       emitAgentEvent: e => fan(e, { guardPiTurnOwnership: false }),
       onIdle: sessionId => broker.agentHost.kick(sessionId),
-      onTurnEnd: info => { terminal.push(info); broker.endTurn(info.sessionId, info.turnId,
+      onTurnEnd: info => { plans?.settleOmpTurnEnd(info); terminal.push(info); broker.endTurn(info.sessionId, info.turnId,
         info.reason === "completed" ? "completed" : info.reason === "aborted" ? "interrupted" : "failed"); },
       logger,
     });
+    plans = buildPlanRuntime({ host, bridge, getBroker: () => broker });
     const bind = async () => {
       relay?.close();
-      relay = createMobileRelayService({ dataDir, getHost, storage, report: () => errors.push("relay unavailable") });
-      broker = createAgentHostBridge({ invoke, channels: IPC.invoke, getHost, isSessionBusy: sid => bridge.isBusy(sid), relayAuthority: relay.authorize, log() {} });
+      relay = createMobileRelayService({ dataDir, getHost, invoke, storage, limits, onPlanExpiry: event => expiryEvents.push(event), report: () => errors.push("relay unavailable") });
+      broker = createAgentHostBridge({ invoke, channels: IPC.invoke, getHost, isSessionBusy: sid => bridge.isBusy(sid), relayAuthority: relay.authorize, mobilePlans: relay.plans, log() {} });
       await broker.agentHost.start();
       await relay.start(broker.agentHost);
       if (existsSync(join(dataDir, "mobile-relay.json"))) await until(() => relay.online, "registered desktop control");
     };
     const engineRouter = createEngineRouter({ sessionEngine: async sid => (await host.call("session.get", { id: sid })).session?.engine,
       status: engine => ({ engine, phase: "running", runtimeVersion: provenance.ompVersion, protocolVersion: 2 }) });
-    registerAgentIpc({ registrar: { handle: (key, fn) => handlers.set(key, fn) }, getHost, getSidecar: () => null,
+    const catalog = { providers: [{ id: "m1fake", name: "Local", baseUrl: provider.baseUrl, secretRef: "fixture-ref",
+      apiKey: "fixture-hidden", enabled: true, models: ["local-model", "local-second"].map(id => ({ id, alias: id, thinkingLevels: ["off"] })) }] };
+    handlers.set(IPC.invoke.providersList, () => catalog);
+    registerSessionIpc({ onSessionMutation: (sid, kind) => broker?.agentHost.sessionMetadataChanged(sid, kind), registrar: { handle: (key, fn) => handlers.set(key, fn) }, getHost, getSidecar: () => null, dataDir,
+      activeTurns: new Map(), sessionProjects: new Map(), engineRouter, ompSessions: bridge, logger,
+      plugins: { broadcastEvent() {} }, enrichSession: row => row, sessionCapabilityContext: async () => ({ ...catalog, defaults: {} }) });
+    registerAgentIpc({ ...plans, registrar: { handle: (key, fn) => handlers.set(key, fn) }, getHost, getSidecar: () => null,
       getAgentHostBridge: () => broker, ompSessions: bridge, logger, engineRouter, dataDir,
       acquireSessionOperation: async () => () => {}, setNotificationViewingSessionId() {}, activeTurns: new Map() });
     await bind();
@@ -178,7 +196,7 @@ export async function fixture() {
       phones.push(p);
       return p;
     }
-    return { id, dir, project, dataDir, host, bridge, bind, broker: () => broker, relay: () => relay, vault, route, store, settings,
+    return { id, dir, project, dataDir, host, bridge, bind, hooks, expiryEvents, broker: () => broker, relay: () => relay, vault, route, store, settings,
       createSession, configure, issue, phone, invoke, raw, desktop, terminal, provider, errors, close };
   } catch (error) { await close(); throw error; }
 }

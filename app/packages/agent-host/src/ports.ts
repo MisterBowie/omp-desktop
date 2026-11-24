@@ -53,6 +53,7 @@ export type TurnStartRequest = {
  * promoted messages adjacent, ADR 0265).
  */
 export type TurnSteerRequest = {
+  permissionMode?: RacpPermissionMode;
   sessionId: string;
   /** The runtime id of the running turn that must receive the input. */
   turnId: string;
@@ -72,7 +73,9 @@ export interface RuntimePort {
   stop(sessionId: string, turnId?: string): Promise<{ requested: boolean }>;
   abort(sessionId: string, turnId?: string): Promise<void>;
   respondInput(resolution: AskToolResolution): Promise<void | { alreadyResolved: boolean }>;
+  respondRelayInput?(resolution: AskToolResolution, origin: RelayOrigin, mode: RacpPermissionMode, turnId: string): Promise<{ alreadyResolved?: boolean }>;
   resurfaceRequests?(sessionId: string): Promise<void>;
+  activity?(sessionId: string): Promise<{ status: { currentTurnId?: string; isRunning: boolean; pendingToolConfirmations: number }; activeItems: RacpItemSummary[]; permissionMode?: RacpPermissionMode }>;
   /** Runtime-side busy state the event stream cannot see, e.g. a manual
    * compaction; a busy session queues instead of starting. */
   isBusy?(sessionId: string): boolean;

@@ -86,6 +86,7 @@ function modelConfigSelectionKey(value: unknown): string | null {
 
 export type SessionIpcDependencies = {
   registrar: IpcRegistrar;
+  onSessionMutation?: (id: string, kind: "session.created" | "session.changed" | "session.archived") => void;
   getHost: () => HostProcess | null;
   getSidecar: () => AgentSidecar | null;
   dataDir: string;
@@ -148,6 +149,7 @@ export type SessionIpcDependencies = {
 
 export function registerSessionIpc({
   registrar,
+  onSessionMutation,
   getHost,
   getSidecar,
   dataDir,
@@ -165,11 +167,22 @@ export function registerSessionIpc({
 }: SessionIpcDependencies): void {
   let host: HostProcess | null = null;
   let sidecar: AgentSidecar | null = null;
+  const mutations = new Map<string, "session.created" | "session.changed" | "session.archived">([
+    [IPC.invoke.sessionCreate, "session.created"], [IPC.invoke.sessionFork, "session.created"],
+    [IPC.invoke.sessionConfigure, "session.changed"], [IPC.invoke.sessionRename, "session.changed"],
+    [IPC.invoke.sessionArchive, "session.archived"], [IPC.invoke.sessionDelete, "session.archived"],
+  ]);
   const handle = (channel: string, fn: (...args: any[]) => Promise<any>) => {
     registrar.handle(channel, async (...args) => {
       host = getHost();
       sidecar = getSidecar();
-      return fn(...args);
+      const result = await fn(...args);
+      const kind = mutations.get(channel);
+      if (kind && result?.ok !== false) {
+        const id = kind === "session.created" ? result?.session?.id : args[0];
+        if (typeof id === "string") onSessionMutation?.(id, kind);
+      }
+      return result;
     });
   };
 
@@ -398,8 +411,11 @@ export function registerSessionIpc({
           ? { contentLimit: request.contentLimit }
           : {}),
       };
+      // Native anchors belong to OMP. Looking them up in host-core's optional Pi transcript
+      // can fail before withOmpHistory gets a chance to read the actual recording.
+      const native = window.messageAround && await engineRouter?.engineForSession?.(id) === "omp";
       const [result, { providers, defaults }] = await Promise.all([
-        host.call<{ session?: RuntimeSession | null }>("session.get", { id, ...window }),
+        host.call<{ session?: RuntimeSession | null }>("session.get", native ? { id, messageLimit: 1 } : { id, ...window }),
         sessionCapabilityContext(),
       ]);
       if (!result.session) return result;
@@ -782,9 +798,8 @@ export function registerSessionIpc({
     if (openError) throw new Error(openError);
     return { ok: true, path: scratchPath };
   });
-  handle(
-    IPC.invoke.sessionConfigure,
-    async (
+  const configuring = new Map<string, Promise<unknown>>();
+  const configureSession = async (
       id: string,
       config: {
         mode: Mode;
@@ -792,8 +807,9 @@ export function registerSessionIpc({
         modelId?: string;
         thinkingLevel?: SessionThinkingLevel;
         permissionMode?: "inherit" | "ask" | "accept-edits" | "auto";
-      },
+      }, guard?: () => Promise<void>,
     ) => {
+      if (typeof guard === "function") await guard();
       rejectNativeMutation(id, "configuration");
       if (!host) throw new Error("host unavailable");
       // An OMP session's model/thinking binding must stay consistent across the
@@ -884,6 +900,14 @@ export function registerSessionIpc({
         ]);
       }
       return { ...result, session };
+  };
+  handle(
+    IPC.invoke.sessionConfigure,
+    async (id: string, config: Parameters<typeof configureSession>[1], guard?: () => Promise<void>) => {
+      const previous = configuring.get(id) ?? Promise.resolve();
+      const running = previous.catch(() => {}).then(() => configureSession(id, config, guard));
+      configuring.set(id, running);
+      try { return await running; } finally { if (configuring.get(id) === running) configuring.delete(id); }
     },
   );
 

@@ -1,3 +1,4 @@
+import { rendererArguments } from "./renderer-arguments";
 import { join } from "node:path";
 import { dialog, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent } from "electron";
 import { err, ErrorCodes, IPC, ok, type Result } from "@pi-desktop/shared";
@@ -180,8 +181,9 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     // session is owned by a paired remote host is served over RACP-WS; every
     // other call (and every internal invoke, which never reaches this wrapper)
     // runs the existing local handler byte-for-byte unchanged.
-    ipcMain.handle(channel, async (_event, ...args) =>
+    ipcMain.handle(channel, async (_event, ...rendererArgs) =>
       wrap(async () => {
+        const args = rendererArguments(rendererArgs);
         const router = getBackendRouter?.();
         if (router) {
           const outcome = await router.route(channel, args);
@@ -196,7 +198,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     fn: (event: IpcMainInvokeEvent, ...args: any[]) => Promise<any>,
   ) => {
     ipcMain.handle(channel, async (event, ...args) =>
-      wrap(() => fn(event, ...args)),
+      wrap(() => fn(event, ...rendererArguments(args))),
     );
   };
   const assertMainWindowSender = (event: IpcMainInvokeEvent): void => {
@@ -249,6 +251,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
   if (dependencies.ompMarketplace) registerOmpMarketIpc(registrar, dependencies.ompMarketplace, sendToRenderer);
   registerSessionIpc({
     registrar,
+    onSessionMutation: (id, kind) => getAgentHostBridge()?.agentHost.sessionMetadataChanged(id, kind),
     getHost,
     getSidecar,
     dataDir,

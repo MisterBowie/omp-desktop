@@ -46,6 +46,19 @@ function load(relative, imports, globals = {}) {
   return module.exports;
 }
 
+test("only internal invokes can attribute a prompt, steering input or plan decision to a relay device", async () => {
+  const { wrapped, invoke } = harness();
+  const relayOrigin = { deviceId: "fixture-device", enrollment: "fixture-desktop" };
+  const request = { content: "local operation", relayOrigin };
+  for (const name of ["agentPrompt", "agentSteer", "askToolResolve", "plansResolve"]) {
+    const channel = IPC.invoke[name];
+    const result = await wrapped.get(channel)({}, request);
+    assert.equal(result.ok, true);
+    assert.equal(result.data.source, "desktop");
+    assert.deepEqual((await invoke(channel, [request])).source, relayOrigin);
+  }
+});
+
 // The real session handler under test.
 const { registerSessionIpc } = load("../electron/main/ipc/session-ipc.ts", {
   electron: { shell: {} },
@@ -69,7 +82,12 @@ const { registerIpcHandlers } = load("../electron/main/ipc/register.ts", {
   "../remote/backend-router": { ROUTE_LOCAL: Symbol("local") },
   "../agent-extensions-ipc": { registerAgentExtensionIpc: noopRegister },
   "../npm-preferences": { readNpmPath: noop, writeNpmPath: noop },
-  "./agent-ipc": { registerAgentIpc: noopRegister },
+  "./renderer-arguments": load("../electron/main/ipc/renderer-arguments.ts", {}),
+  "./agent-ipc": { registerAgentIpc: ({registrar}) => {
+    for (const channel of [IPC.invoke.agentPrompt, IPC.invoke.agentSteer, IPC.invoke.askToolResolve, IPC.invoke.plansResolve]) {
+      registrar.handle(channel, async request => ({source: request.relayOrigin ?? "desktop", content: request.content}));
+    }
+  } },
   "./app-ipc": { registerAppIpc: noopRegister },
   "./diagnostics-ipc": { registerDiagnosticsIpc: noopRegister },
   "./market-ipc": { registerMarketIpc: noopRegister },
@@ -98,6 +116,7 @@ const { registerIpcHandlers } = load("../electron/main/ipc/register.ts", {
 
 function harness({ ompConfigure, sessionRecord = null } = {}) {
   const wrapped = new Map();
+  const sessionChanges = [];
   const ipcMain = { handle: (channel, fn) => wrapped.set(channel, fn) };
   const host = {
     call: async (method, input) =>
@@ -105,9 +124,10 @@ function harness({ ompConfigure, sessionRecord = null } = {}) {
         ? { session: { id: input?.id, ...sessionRecord } }
         : {},
   };
-  registerIpcHandlers({
+  const invoke = registerIpcHandlers({
     ipcMain,
     getHost: () => host,
+    getAgentHostBridge: () => ({ agentHost: { sessionMetadataChanged: (id, kind) => sessionChanges.push([id, kind]) } }),
     getSidecar: () => ({ call: async () => ({}), clearProjectInstructionRoot() {}, clearVendorAuthBindings() {} }),
     dataDir: "/unused",
     activeTurns: new Map(),
@@ -129,7 +149,7 @@ function harness({ ompConfigure, sessionRecord = null } = {}) {
     },
     traySessions: { observeInvoke() {}, setPreferences() {} },
   });
-  return { wrapped };
+  return { wrapped, invoke, sessionChanges };
 }
 
 // The REAL renderer API surface. Node 24 strips `api.ts` itself; the
@@ -155,9 +175,10 @@ test("J1: registerIpcHandlers wraps a configure refusal so error.details.inconsi
 });
 
 test("J1: a clean configure success still flows through the wrapper as an ok Result", async () => {
-  const { wrapped } = harness({ ompConfigure: () => ({ ok: true }) });
+  const { wrapped, sessionChanges } = harness({ ompConfigure: () => ({ ok: true }) });
   const result = await wrapped.get(IPC.invoke.sessionConfigure)({}, "omp-session-1", { mode: "agent" });
   assert.equal(result.ok, true);
+  assert.deepEqual(sessionChanges, [["omp-session-1", "session.changed"]]);
 });
 
 test("J1: renderer api.configureSession rejects with the caught Error carrying error.details.inconsistent === true", async () => {

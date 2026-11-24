@@ -10,7 +10,7 @@ export function readJson<T>(path: string): T | undefined {
   try { return JSON.parse(readFileSync(path, "utf8")); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
 }
-function writeJson(path: string, value: unknown): void {
+export function writeJson(path: string, value: unknown): void {
   const temporary = path + "." + randomUUID() + ".tmp";
   writeFileSync(temporary, JSON.stringify(value), { flag: "wx", mode: 0o600, flush: true });
   renameSync(temporary, path);
@@ -84,7 +84,7 @@ export class RelayVault {
   }
 }
 
-export type MobileDevice = DeviceRecord & { sessionIds: string[] };
+export type MobileDevice = DeviceRecord & { sessionIds: string[]; scopeVersion?: string };
 /** One file per pinned (URL, route, desktop key). Synchronous atomic changes
  * serialize grant changes and scope reads in the single owning main process. */
 export class MobileDeviceStore implements DeviceCredentialStore {
@@ -101,11 +101,15 @@ export class MobileDeviceStore implements DeviceCredentialStore {
   async findDeviceByTokenHash(hash: string) { return this.rows().find(row => row.tokenHash === hash) ?? null; }
   async saveDevice(row: MobileDevice): Promise<void> {
     if (!/^[0-9a-f]{64}$/.test(row.tokenHash) || !Array.isArray(row.sessionIds) || !row.sessionIds.every(id => typeof id === "string")) throw Error("invalid mobile grant");
-    const rows = this.rows().filter(r => r.deviceId !== row.deviceId);
+    const stored = this.rows();
+    const previous = stored.find(r => r.deviceId === row.deviceId);
+    const rows = stored.filter(r => r.deviceId !== row.deviceId);
     if (rows.some(r => r.tokenHash === row.tokenHash)) throw Error("duplicate device credential");
     // Persist the schema explicitly. A caller cannot accidentally serialize a bearer.
     const { deviceId, label, roles, tokenHash, createdAt, lastSeenAt, revokedAt, sessionIds } = row;
-    writeJson(this.file, [...rows, { deviceId, label, roles, tokenHash, createdAt, lastSeenAt, revokedAt, sessionIds }]);
+    const scope = (r: MobileDevice) => JSON.stringify([[...r.roles].sort(), [...r.sessionIds].sort(), r.revokedAt, r.tokenHash]);
+    const scopeVersion = previous && scope(row) === scope(previous) ? previous.scopeVersion ?? "legacy" : randomUUID();
+    writeJson(this.file, [...rows, { deviceId, label, roles, tokenHash, createdAt, lastSeenAt, revokedAt, sessionIds, scopeVersion }]);
   }
   async touchDevice(id: string, lastSeenAt: string) {
     const row = this.device(id);

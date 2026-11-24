@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { historyLocator } from "@pi-desktop/shared/history-locator";
 import type {
   AgentEvent,
   AgentEventEnvelope,
@@ -305,7 +306,8 @@ export class AgentHost {
       case "compaction_end": {
         const item = this.itemFromEvent(event, envelope, turnId, "completed", mapping.itemType!);
         state.activeItems.delete(item.id);
-        this.emit(state, mapping.kind, { itemType: mapping.itemType, itemId: item.id, event }, meta2);
+        const historyItemId = event.type === "message_end" && !envelope.parentToolCallId ? historyLocator(state.id, event.message) : undefined;
+        this.emit(state, mapping.kind, { itemType: mapping.itemType, itemId: item.id, ...(historyItemId ? { historyItemId } : {}), event }, meta2);
         // A manual compaction occupies the runtime without a turn; let the
         // queue run once it ends.
         if (event.type === "compaction_end") void this.drain(state.id);
@@ -391,6 +393,14 @@ export class AgentHost {
     this.afterApproval(state, request.turnId);
     this.emit(state, "approval.resolved", result, { turnId: request.turnId });
     return result;
+  }
+
+  /** Local IPC has committed a metadata change. Clients may refresh the scoped session list. */
+  sessionMetadataChanged(id: string, kind: "session.created" | "session.changed" | "session.archived"): void {
+    const state = this.state(id);
+    const payload = { sessionId: id };
+    this.emit(state, "session.changed", payload, {});
+    this.hub.publish({ scope: "host", sessionId: id, revision: state.revision, kind, payload });
   }
 
   /** Announce a session the local user created, renamed, or archived. */
@@ -575,6 +585,20 @@ export class AgentHost {
     return this.toRacpTurn(state, state.turns.get(turnId)!);
   }
 
+  /** Resolve the displayed queue alias at delivery and require the attested relay gate. */
+  async steerRelay(principal: Principal, sessionId: string, expected: string, text: string) {
+    const state = this.state(sessionId);
+    const turn = state.turns.get(expected);
+    const current = () => turn && state.activeTurnId === expected && isActive(turn.status);
+    if (!current()) throw racpError("CONFLICT", "the displayed turn is no longer active");
+    if (!principal.relay || !this.runtime.steer) throw racpError("FORBIDDEN", "relay steering unavailable");
+    const bound = await this.relayMode(principal.relay, sessionId, (await this.requireSession(sessionId)).permissionMode);
+    if (!turn || !current()) throw racpError("CONFLICT", "the displayed turn is no longer active");
+    const result = await this.runtime.steer({sessionId, turnId: turn.runtimeTurnId ?? expected, content: text, permissionMode: bound, principal});
+    if (!result.accepted) throw racpError("CONFLICT", "the displayed turn could not accept steering");
+    return { accepted: true, turnId: expected };
+  }
+
   async stopTurn(principal: Principal, turnId: string): Promise<RacpTurn> {
     this.requireRole(principal, "turn/stop");
     const state = this.stateForTurn(turnId);
@@ -729,15 +753,19 @@ export class AgentHost {
         !choice.trim() || (questions[i].allowCustom === false && !questions[i].options.includes(choice)))))) {
       throw racpError("INVALID_ARGUMENT", "answer is not offered by the question");
     }
+    let relayInput: { origin: RelayOrigin; mode: RacpPermissionMode; turnId: string } | undefined;
     if (principal.relay && answers.some((answer, i) => answer?.some(choice => !questions[i].options.includes(choice)))) {
       const turn = state.turns.get(entry.request.turnId);
       const bound = await this.relayMode(principal.relay, sessionId, (await this.requireSession(sessionId)).permissionMode);
-      if (!turn?.relay || narrowerPermissionMode(turn.effectivePermissionMode, bound) !== turn.effectivePermissionMode) {
+      if (!turn || !this.runtime.respondRelayInput || narrowerPermissionMode(turn.effectivePermissionMode, bound) !== turn.effectivePermissionMode) {
         throw racpError("FORBIDDEN", "the active turn cannot accept remote input at this ceiling");
       }
+      relayInput = { origin: principal.relay, mode: bound, turnId: turn.runtimeTurnId ?? turn.id };
     }
     try {
-      const accepted = await this.runtime.respondInput({ requestId: inputId, sessionId, answers });
+      const resolution = { requestId: inputId, sessionId, answers };
+      const accepted = relayInput ? await this.runtime.respondRelayInput!(resolution, relayInput.origin, relayInput.mode, relayInput.turnId) :
+        await this.runtime.respondInput(resolution);
       const stored = this.settledInput(sessionId, inputId);
       if (stored) return { inputId, status: stored.status, alreadyResolved: accepted?.alreadyResolved === true };
       if (principal.relay) throw racpError("APPROVAL_STALE", "the input waiter did not confirm the answer");
@@ -765,17 +793,28 @@ export class AgentHost {
     return { ...page, revision: state.revision };
   }
 
-  async snapshot(sessionId: string, summary?: SessionSummary): Promise<RacpSessionSnapshot> {
+  async snapshot(sessionId: string, summary?: SessionSummary, includeHostHistory = true): Promise<RacpSessionSnapshot> {
     const resolved = summary ?? (await this.requireSession(sessionId));
     const state = this.state(sessionId);
-    const page = await this.sessions.history(sessionId, { limit: this.snapshotItems });
+    const page = includeHostHistory ? await this.sessions.history(sessionId, { limit: this.snapshotItems }) : { items: [], hasMore: false };
+    const activity = includeHostHistory ? undefined : await this.runtime.activity?.(sessionId);
+    const ownerId = activity?.status.currentTurnId;
+    if (ownerId && activity.status.isRunning && !state.activeTurnId) {
+      const current = this.ensureTurn(state, this.resolveTurnId(state, ownerId));
+      if (!isTerminal(current.status)) {
+        current.status = activity.status.pendingToolConfirmations ? "waiting_approval" : "running";
+        current.effectivePermissionMode = activity.permissionMode ?? state.permissionMode;
+        state.activeTurnId = current.id;
+        state.status = activity.status.pendingToolConfirmations ? "waiting_permission" : "running";
+      }
+    }
     const activeTurn = state.activeTurnId ? state.turns.get(state.activeTurnId) : undefined;
     return {
       session: this.toRacpSession(resolved, state),
       ...(activeTurn ? { activeTurn: this.toRacpTurn(state, activeTurn) } : {}),
       queuedTurns: this.queue.list(sessionId).map((record) => this.toRacpTurn(state, this.ensureTurn(state, record.id))),
       items: page.items,
-      activeItems: [...state.activeItems.values()],
+      activeItems: activity ? activity.activeItems.map(row => ({ ...row, turnId: row.turnId ? this.resolveTurnId(state, row.turnId) : undefined })) : [...state.activeItems.values()],
       pendingApprovals: this.approvals.list(sessionId),
       pendingInputs: [...state.pendingInputs.values()].map((entry) => entry.request),
       hasMoreHistory: page.hasMore,
@@ -1148,11 +1187,12 @@ export class AgentHost {
     if (deltaStreamPayloadFits(payload, this.limits.maxFrameBytes)) return payload;
     const encoded = JSON.stringify(payload);
     if (encoded === undefined || encoded.length <= this.limits.maxFrameBytes) return payload;
-    const record = (payload ?? {}) as { event?: { type?: string }; itemId?: string; itemType?: string };
+    const record = (payload ?? {}) as { event?: { type?: string }; itemId?: string; historyItemId?: string; itemType?: string };
     return {
       truncated: true,
       ...(record.itemType ? { itemType: record.itemType } : {}),
       ...(record.itemId ? { itemId: record.itemId } : {}),
+      ...(record.historyItemId ? { historyItemId: record.historyItemId } : {}),
       event: record.event ? { type: record.event.type } : undefined,
       preview: encoded.slice(0, 2_000),
     };

@@ -33,6 +33,7 @@
  *     last stored entry is never guessed as the branch tip.
  */
 import type { UiMessage } from "@pi-desktop/shared";
+import { HISTORY_LOCATOR_PREFIX, historyLocator } from "@pi-desktop/shared/history-locator";
 import { readTodoPhases, todoPhasesFromResult, type SessionTodoPhase } from "@pi-desktop/shared";
 
 import { OmpEventConverter, type OmpEventConverterOptions } from "./events.js";
@@ -158,7 +159,14 @@ export function projectOmpHistory(
     ),
   );
   const around = typeof options.messageAround === "string" ? options.messageAround.trim() : "";
-  const aroundIndex = around ? all.findIndex((message) => message.id === around) : -1;
+  let aroundIndex = around ? all.findIndex((message) => message.id === around) : -1;
+  if (aroundIndex < 0 && around.startsWith(HISTORY_LOCATOR_PREFIX)) {
+    const matches = all.filter(row => historyLocator(options.sessionId, row) === around);
+    // A missing or ambiguous locator must never silently return a neighbouring row.
+    if (matches.length !== 1) return { messages: [], todoPhases, entryIds, messageStart: 0,
+      messageEnd: 0, messageCount: all.length, hasMoreBefore: false, hasMoreAfter: false };
+    aroundIndex = all.indexOf(matches[0]!);
+  }
   const messageBefore =
     Number.isInteger(options.messageBefore) && (options.messageBefore ?? -1) >= 0
       ? Math.min(options.messageBefore as number, all.length)

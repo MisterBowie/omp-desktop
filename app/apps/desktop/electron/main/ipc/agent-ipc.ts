@@ -1,4 +1,4 @@
-import { IPC, ErrorCodes, isGlobalPermissionMode, planGoalCursorError, planGoalCursorRefusal, type AgentEventEnvelope, type AgentPromptRequest, type AgentSteerRequest, type UiMessage, type AgentQueuePushRequest, type AgentStopRequest, type AskToolResolution, type GlobalPermissionMode, type MessageUsage, type PlanExecutionFinishStatus, type PlanResolutionResult, type PlanResolveRequest, type PromptEnhancementRequest, type SessionSummarizeTitleRequest, canonicalThinkingLevel, type ThinkingLevel } from "@pi-desktop/shared";
+import { IPC, ErrorCodes, narrowerPermissionMode, isGlobalPermissionMode, planGoalCursorError, planGoalCursorRefusal, type AgentEventEnvelope, type AgentPromptRequest, type AgentSteerRequest, type UiMessage, type AgentQueuePushRequest, type AgentStopRequest, type AskToolResolution, type GlobalPermissionMode, type MessageUsage, type PlanExecutionFinishStatus, type PlanResolutionResult, type PlanResolveRequest, type PromptEnhancementRequest, type SessionSummarizeTitleRequest, canonicalThinkingLevel, type ThinkingLevel } from "@pi-desktop/shared";
 import type { FinishTurn } from "../runtime/plans";
 import { expandSlashInvocation, enhancePromptDraft, summarizeSessionTitle, visionFromModelConfig, type ComposerTemplate, type RuntimeProviderConfig } from "@pi-desktop/agent-runtime";
 import { OAUTH_AUTH_KIND, type VendorOAuth } from "../oauth";
@@ -290,7 +290,7 @@ export function registerAgentIpc({
     return { title };
   });
 
-  handle(IPC.invoke.agentSteer, async (req: AgentSteerRequest) => {
+  handle(IPC.invoke.agentSteer, async (req: AgentSteerRequest & { relayOrigin?: import("@pi-desktop/agent-host").RelayOrigin; permissionMode?: GlobalPermissionMode }) => {
     if (
       !req?.sessionId || typeof req.content !== "string" || !req.expectedTurnId ||
       (!req.content.trim() && !req.attachments?.length)
@@ -316,7 +316,10 @@ export function registerAgentIpc({
         const steerSession = (await host.call<{ session?: { providerId?: unknown; modelId?: unknown } }>("session.get", { id: req.sessionId, messageLimit: 1 })).session ?? {};
         input = await prepareOmpInput(host, req.sessionId, ompSessions.projectDirectory(req.sessionId), input.content, req.attachments, steerSession);
       }
-      return ompSessions.steer(req.sessionId, input.content, req.expectedTurnId, isDurableUserMessageId(req.messageId) ? req.messageId : null, expanded !== null, input.images);
+      const bound = req.relayOrigin && req.permissionMode && agentHostBridge?.recheckRelay
+        ? { origin: req.relayOrigin, role: "controller" as const, mode: narrowerPermissionMode(req.permissionMode, await agentHostBridge.recheckRelay(req.relayOrigin, req.sessionId)) } : undefined;
+      if (req.relayOrigin && !bound) throw Object.assign(new Error("relay gate unavailable"), { errorCode: "FORBIDDEN" });
+      return ompSessions.steer(req.sessionId, input.content, req.expectedTurnId, isDurableUserMessageId(req.messageId) ? req.messageId : null, expanded !== null, input.images, bound);
     }
     if (!host || !sidecar) throw new Error("backend unavailable");
     // A steering input belongs to the turn it names: it is refused once that
@@ -470,7 +473,14 @@ export function registerAgentIpc({
       });
       const input = await prepareOmpInput(host, req.sessionId, projectPath, expanded?.expanded ?? req.content, req.attachments, session);
       return await ompSessions.prompt({
-        ...(origin && authority ? { permissionMode: req.permissionMode, recheckCeiling: () => authority(origin, req.sessionId) } : {}),
+        ...(origin && authority && req.permissionMode ? {
+          permissionMode: req.permissionMode, recheckCeiling: () => authority(origin, req.sessionId),
+          planBounds: [{ origin, mode: req.permissionMode, role: "controller" as const }],
+          recordPlan: (turn, call, bounds) => {
+            if (!agentHostBridge?.mobilePlans) throw new Error("plan policy storage unavailable");
+            agentHostBridge.mobilePlans.submission(req.sessionId, turn, call, bounds);
+          },
+        } : {}),
         sessionId: req.sessionId,
         content: input.content,
         requiresSkill: expanded !== null,
@@ -906,7 +916,7 @@ export function registerAgentIpc({
     return sidecar.call("agent.stop", req);
   });
 
-  handle(IPC.invoke.agentGetStatus, async (sessionId: string) => {
+  handle(IPC.invoke.agentGetStatus, async (sessionId: string, includeActiveItems?: boolean) => {
     // A read, answered truthfully by the owning engine: a session executed
     // elsewhere holds no Pi turn, and asking the Pi runtime about it would
     // report a state that belongs to a different runtime. The answer must not
@@ -917,6 +927,8 @@ export function registerAgentIpc({
       // is reported as running instead of as an idle engine.
       const status = ompSessions?.status(sessionId);
       return {
+        ...(includeActiveItems === true ? { activeItems: status?.currentTurnId ? ompSessions?.activeItems(sessionId) ?? [] : [],
+          permissionMode: status?.currentTurnId ? ompSessions?.activePermission(sessionId) : undefined } : {}),
         status: {
           sessionId,
           isRunning: status?.isRunning === true,
@@ -961,9 +973,9 @@ export function registerAgentIpc({
     return bridge.listSubagents(sessionId);
   });
 
-  handle(IPC.invoke.ompSubagentRead, async (req: { sessionId: string; subagentId: string; fromByte?: number }) => {
+  handle(IPC.invoke.ompSubagentRead, async (req: { sessionId: string; subagentId: string; fromByte?: number; identifyRecording?: boolean }) => {
     const bridge = await requireOmpSubagentAccess(req.sessionId);
-    return bridge.readSubagentTranscript(req.sessionId, req.subagentId, req.fromByte);
+    return bridge.readSubagentTranscript(req.sessionId, req.subagentId, req.fromByte, req.identifyRecording);
   });
 
   // Without an OMP runtime nothing can be waiting, so there is nothing to re-emit.
@@ -1079,7 +1091,9 @@ export function registerAgentIpc({
     return resolved;
   });
 
-  handle(IPC.invoke.askToolResolve, async (resolution: AskToolResolution) => {
+  handle(IPC.invoke.askToolResolve, async (resolution: AskToolResolution & {
+    relayOrigin?: import("@pi-desktop/agent-host").RelayOrigin; permissionMode?: GlobalPermissionMode; expectedTurnId?: string;
+  }) => {
     const sessionId = String(resolution?.sessionId ?? "").trim();
     const requestId = String(resolution?.requestId ?? "").trim();
     if (!sessionId || !requestId) throw new Error("asktool resolution identity required");
@@ -1097,7 +1111,16 @@ export function registerAgentIpc({
       }
       const saved = agentHostBridge?.agentHost?.settledInput(sessionId, requestId);
       if (saved) return { ...saved, resolved: saved.status === "resolved", alreadyResolved: true };
-      const result = ompSessions.resolveAsk({ ...resolution, sessionId, requestId });
+      let bound;
+      if (resolution.relayOrigin) {
+        if (!resolution.permissionMode || !resolution.expectedTurnId || !agentHostBridge?.recheckRelay) {
+          throw Object.assign(new Error("relay input gate unavailable"), { errorCode: "FORBIDDEN" });
+        }
+        const ceiling = await agentHostBridge.recheckRelay(resolution.relayOrigin, sessionId);
+        bound = { origin: resolution.relayOrigin, role: "controller" as const,
+          mode: narrowerPermissionMode(ceiling, resolution.permissionMode), expectedTurnId: resolution.expectedTurnId };
+      }
+      const result = ompSessions.resolveAsk({ ...resolution, sessionId, requestId }, bound);
       if (!result.ok) {
         throw Object.assign(new Error(result.detail ?? "the question is no longer pending"), {
           errorCode: ErrorCodes.NOT_FOUND,
@@ -1122,7 +1145,7 @@ export function registerAgentIpc({
     });
   });
 
-  handle(IPC.invoke.plansResolve, async (resolution: PlanResolveRequest) => {
+  handle(IPC.invoke.plansResolve, async (resolution: PlanResolveRequest & { relayOrigin?: import("@pi-desktop/agent-host").RelayOrigin }) => {
     if (!host) throw new Error("host unavailable");
     const proposalId = String(resolution?.proposalId ?? "").trim();
     if (!proposalId) throw new Error("proposalId required");
@@ -1169,7 +1192,7 @@ export function registerAgentIpc({
         });
       }
     }
-    const result = await host.call<PlanResolutionResult>("plans.resolve", {
+    const commit = () => host!.call<PlanResolutionResult>("plans.resolve", {
       proposalId,
       sessionId,
       turnId,
@@ -1178,6 +1201,8 @@ export function registerAgentIpc({
       ...(version !== undefined ? { version } : {}),
       ...(targetPermissionMode ? { targetPermissionMode } : {}),
     });
+    const result = agentHostBridge?.mobilePlans ? await agentHostBridge.mobilePlans.resolve(resolution, commit) : await commit();
+    if ("alreadyResolved" in result && result.alreadyResolved) return result;
     agentHostBridge?.settleApproval(proposalId, {
       decision: action,
       ...(targetPermissionMode ? { permissionMode: targetPermissionMode } : {}),

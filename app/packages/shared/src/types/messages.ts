@@ -69,6 +69,8 @@ export type UiMessage = {
   id: string;
   role: UiMessageRole;
   content: string;
+  /** Native transcript detail exceeded the desktop row budget. */
+  truncated?: boolean;
   /** Authenticated agent-to-agent provenance; never inferred from message text. */
   sessionMessage?: SessionMessageOrigin;
   /** Files or images associated with a user turn, kept separate from text. */

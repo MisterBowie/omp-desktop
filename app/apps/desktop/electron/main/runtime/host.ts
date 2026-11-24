@@ -301,6 +301,7 @@ export function createHostRuntime({
         }),
       );
     } else if (method === "plans.changed") {
+      runtimeState.agentHostBridge?.mobilePlans?.changed((params as { proposal?: import("@pi-desktop/shared").PlanProposal } | null)?.proposal);
       sendToRenderer(IPC.event.plansChanged, params);
     }
   });

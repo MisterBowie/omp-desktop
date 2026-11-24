@@ -214,6 +214,7 @@ export type OmpHostToolBinding = {
    * a Plan/Goal action running as Agent. Read after `dispatchable` has bound
    * the call to the entry's live turn.
    */
+  beforeSubmit?(hostTurnId: string, toolCallId: string, kind: string): void;
   modeForTurn(turnId: string): DesktopRuntimeMode | null;
   /**
    * The runtime's own native session identity (the OMP session id the fence
@@ -632,6 +633,7 @@ export function createOmpHostToolAdapter(deps: OmpHostToolAdapterDeps): OmpHostT
         });
       }
       try {
+        binding.beforeSubmit?.(run.hostTurnId, call.toolCallId, kind);
         const result = await deps.plans.submit({
           sessionId: binding.sessionId,
           turnId: run.hostTurnId,

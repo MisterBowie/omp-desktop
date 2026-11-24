@@ -141,9 +141,9 @@ describe("RACP schemas", () => {
     expect(Value.Check(RacpSessionSnapshotSchema, snapshot)).toBe(true);
   });
 
-  it("keeps every named schema in the generated fixture bundle", () => {
+  it("keeps every named schema in the generated fixture bundle", async () => {
     const bundle = JSON.stringify(RACP_SCHEMAS, null, 2) + "\n";
-    expect(bundle).toMatchFileSnapshot("../fixtures/racp.schema.json");
+    await expect(bundle).toMatchFileSnapshot("../fixtures/racp.schema.json");
   });
 });
 
@@ -323,9 +323,16 @@ describe("catalog and roles", () => {
     expect(RACP_SHIPPED_BINDINGS).toEqual(["RACP-WS"]);
   });
 
+  it("scopes native reads and steering to the mobile binding", () => {
+    for (const method of ["session/models", "subagent/list", "subagent/read", "plan/pending"] as const) {
+      expect(RACP_OPERATIONS[method]).toEqual({ role: "viewer", profile: "mobile", mutation: false });
+    }
+    expect(RACP_OPERATIONS["turn/steer"]).toEqual({ role: "controller", profile: "mobile", mutation: true });
+  });
+
   it("marks every operation with a profile", () => {
     for (const spec of Object.values(RACP_OPERATIONS)) {
-      expect(["v1", "remote-host"]).toContain(spec.profile);
+      expect(["v1", "remote-host", "mobile"]).toContain(spec.profile);
     }
   });
 });

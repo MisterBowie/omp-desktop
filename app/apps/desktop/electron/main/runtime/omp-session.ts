@@ -29,6 +29,7 @@
  */
 import { closeSync, existsSync, lstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { OmpActiveItems } from "./omp-active-items";
 import { isAbsolute, join, normalize, relative, resolve } from "node:path";
 
 import {
@@ -356,7 +357,11 @@ export type OmpPromptResult = {
   hostTurnId: string | null;
 };
 
+type PlanBound = import("../mobile-relay/plans").PlanBound;
+type RelayPolicy = { mode: DesktopPermissionMode; bounds: PlanBound[]; record?: OmpPromptInput["recordPlan"] };
 export type OmpPromptInput = {
+  planBounds?: PlanBound[];
+  recordPlan?: (turnId: string, toolCallId: string, bounds: PlanBound[]) => void;
   permissionMode?: DesktopPermissionMode;
   recheckCeiling?: () => Promise<DesktopPermissionMode>;
   sessionId: string;
@@ -732,7 +737,7 @@ export type OperationContext = {
 export type OmpSessionBridge = {
   gatePath(): string | null;
   prompt(input: OmpPromptInput): Promise<OmpPromptResult>;
-  steer(sessionId: string, content: string, expectedTurnId: string, userMessageId?: string | null, requiresSkill?: boolean, images?: readonly OmpPromptImage[]): Promise<{ accepted: true; turnId: string }>;
+  steer(sessionId: string, content: string, expectedTurnId: string, userMessageId?: string | null, requiresSkill?: boolean, images?: readonly OmpPromptImage[], bound?: PlanBound): Promise<{ accepted: true; turnId: string }>;
   compact(sessionId: string, context: OperationContext): Promise<{ accepted: true }>;
   /**
    * Read one session's native transcript, read-only and without a turn.
@@ -764,8 +769,10 @@ export type OmpSessionBridge = {
   setThinkingLevel(sessionId: string, level: string): Promise<OmpModelSwitchResult>;
   stop(sessionId: string): Promise<OmpStopOutcome>;
   resolvePermission(requestId: string, decision: OmpUiDecision): OmpResolution;
-  resolveAsk(resolution: AskToolResolution): OmpResolution;
+  resolveAsk(resolution: AskToolResolution, bound?: PlanBound & {expectedTurnId: string}): OmpResolution;
   status(sessionId: string): OmpSessionStatus;
+  activeItems(sessionId: string): ReturnType<OmpActiveItems["snapshot"]>;
+  activePermission(sessionId: string): DesktopPermissionMode | undefined;
   isBusy(sessionId: string): boolean;
   withIdleRuntimes<T>(operation: () => Promise<T>): Promise<T>;
   isCurrentTurn(sessionId: string, turnId: string): boolean;
@@ -781,8 +788,8 @@ export type OmpSessionBridge = {
   readSubagentTranscript(
     sessionId: string,
     subagentId: string,
-    fromByte?: number,
-  ): Promise<{ cursor: { fromByte: number; nextByte: number; reset: boolean }; messages: UiMessage[] }>;
+    fromByte?: number, identifyRecording?: boolean,
+  ): Promise<{ recordingId?: string; recordingSize?: number; cursor: { fromByte: number; nextByte: number; reset: boolean }; messages: UiMessage[] }>;
   /** Always refuses: the pinned runtime has no per-child stop command. */
   stopSubagent(sessionId: string, subagentId: string): SubagentStopResult;
   /** Drop a desktop session's scoped grants (PI `permissions.clearSessionGrants`). */
@@ -831,6 +838,8 @@ type PendingDialog = { request: OmpUiRequest; sessionId: string; generation: num
  */
 class SessionEntry {
   private readonly mobileEnabled?: () => boolean;
+  readonly activeItems = new OmpActiveItems();
+  activePermission() { return this.relayPolicy?.mode ?? this.admittedTurnPolicy?.permissionMode; }
   private preparingPrompt = false;
   private readonly refreshRuntimeConfiguration: OmpSessionBridgeOptions["refreshRuntimeConfiguration"];
   private readonly resolveThinkingLevel: OmpSessionBridgeOptions["resolveThinkingLevel"];
@@ -875,11 +884,23 @@ class SessionEntry {
     if (dialog?.mobile || this.mobileEnabled?.()) this.emitAgentEvent({ sessionId: this.sessionId, ts: this.now(), event: { type: "asktool_settled", requestId: id, status } });
   }
 
-  async steer(content: string, expectedTurnId: string, userMessageId?: string | null, requiresSkill = false, images: readonly OmpPromptImage[] = []): Promise<{ accepted: true; turnId: string }> {
+  bindRemoteInput(turnId: string, bound: PlanBound): void {
+    if (this.stopping || !this.activeRunner()?.canSteer(turnId)) throw Object.assign(new Error("the input turn has ended"), {errorCode: "TURN_NOT_FOUND"});
+    const policy = this.relayPolicy;
+    if (!policy || narrowerPermissionMode(bound.mode, policy.mode) !== policy.mode) {
+      throw Object.assign(new Error("the active gate cannot adopt this ceiling"), { errorCode: "FORBIDDEN" });
+    }
+    if (!policy.bounds.some(b => b.role === bound.role && b.origin.deviceId === bound.origin.deviceId && b.origin.enrollment === bound.origin.enrollment)) {
+      policy.bounds.push({ origin: bound.origin, role: bound.role, mode: narrowerPermissionMode(policy.mode, bound.mode) });
+    }
+  }
+
+  async steer(content: string, expectedTurnId: string, userMessageId?: string | null, requiresSkill = false, images: readonly OmpPromptImage[] = [], bound?: PlanBound): Promise<{ accepted: true; turnId: string }> {
     this.assertOpen();
     this.assertNotCompacting();
     const runner = this.activeRunner();
     if (!runner || this.stopping || !runner.canSteer(expectedTurnId)) throw Object.assign(new Error("The target turn has ended"), { errorCode: ErrorCodes.TURN_NOT_FOUND });
+    if (bound) this.bindRemoteInput(expectedTurnId, bound);
     if (requiresSkill) this.assertSkillLoader();
     if (userMessageId) this.notePromptUserRow(userMessageId);
     return runner.steer(content, expectedTurnId, userMessageId, images);
@@ -967,7 +988,8 @@ class SessionEntry {
    * turn, a stale frame — gets null and the adapter refuses, so no execution
    * can run under a policy that was never admitted for it.
    */
-  private admittedTurnPolicy: { turnId: string; mode: DesktopRuntimeMode } | null = null;
+  private relayPolicy?: RelayPolicy;
+  private admittedTurnPolicy: { turnId: string; mode: DesktopRuntimeMode; permissionMode: DesktopPermissionMode } | null = null;
   /**
    * The durable host turn bound to the entry's current prompt (M5/T20-B2).
    * Filled before the runner accepts, so a prompt that is refused (or stopped
@@ -1163,6 +1185,12 @@ class SessionEntry {
       // `dispatchable` immediately before, and this lookup is the second,
       // independent ownership re-check — a delegate turn or a retired run
       // answers null and the adapter refuses the call.
+      beforeSubmit: (turn, call, kind) => {
+        const policy = this.relayPolicy;
+        if (!policy) return;
+        if (kind !== "plan" || !policy.bounds.length || !policy.record) throw new Error("relay proposal policy unavailable");
+        policy.record(turn, call, policy.bounds);
+      },
       modeForTurn: (turnId) =>
         this.admittedTurnPolicy?.turnId === turnId ? this.admittedTurnPolicy.mode : null,
       // The OMP-native session identity the fence admission is bound to: the
@@ -1440,6 +1468,7 @@ class SessionEntry {
         // The ledger sees the same envelopes the renderer does, one step
         // earlier: it is the read path's exact record of the live rows a
         // durable read supersedes.
+        this.activeItems.observe(envelope);
         this.recordLiveRow(envelope);
         this.emitAgentEvent(envelope);
       },
@@ -1767,6 +1796,7 @@ class SessionEntry {
     images: readonly OmpPromptImage[] = [],
     ceiling?: DesktopPermissionMode,
     recheckCeiling?: OmpPromptInput["recheckCeiling"],
+    planBounds: PlanBound[] = [], recordPlan?: OmpPromptInput["recordPlan"],
   ): Promise<OmpPromptResult> {
     this.assertOpen();
     this.assertNotCompacting();
@@ -1954,6 +1984,7 @@ class SessionEntry {
           throw this.stateRefusal("relay policy changed during gate admission");
         }
       } : undefined;
+      this.relayPolicy = ceiling && policy ? { mode: policy.permissionMode, bounds: planBounds.map(b => ({...b, mode: narrowerPermissionMode(b.mode, policy.permissionMode)})), record: recordPlan } : undefined;
       started = await runner.prompt(content, { admission, recheckAdmission, hostTurnId, userMessageId, images });
     } catch (error) {
       // The runner refused or the transport failed. This path owns the host
@@ -1971,7 +2002,7 @@ class SessionEntry {
       this.hostTurn.liveTurnId = started.turnId;
     }
     this.admittedTurnPolicy =
-      started.accepted && policy ? { turnId: started.turnId, mode: policy.mode } : null;
+      started.accepted && policy ? { turnId: started.turnId, mode: policy.mode, permissionMode: policy.permissionMode } : null;
     return { accepted: started.accepted, turnId: started.turnId, hostTurnId, ...(ceiling && policy ? { permissionMode: policy.permissionMode } : {}) };
     } finally {
       this.preparingPrompt = false;
@@ -2834,7 +2865,7 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
     if (memoryMaintenance) await waitForMemoryMaintenance();
     const entry = entryFor(spec);
     try {
-      return await entry.prompt(gate, spec, input.content, input.onHostTurnBound, input.userMessageId ?? null, input.requiresSkill, input.images ?? [], input.permissionMode, input.recheckCeiling);
+      return await entry.prompt(gate, spec, input.content, input.onHostTurnBound, input.userMessageId ?? null, input.requiresSkill, input.images ?? [], input.permissionMode, input.recheckCeiling, input.planBounds, input.recordPlan);
     } finally {
       wakeQueueIfIdle(entry);
     }
@@ -3007,10 +3038,10 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
     return entryFor(spec).compact(gate, spec);
   }
 
-  async function steer(sessionId: string, content: string, expectedTurnId: string, userMessageId?: string | null, requiresSkill = false, images: readonly OmpPromptImage[] = []): Promise<{ accepted: true; turnId: string }> {
+  async function steer(sessionId: string, content: string, expectedTurnId: string, userMessageId?: string | null, requiresSkill = false, images: readonly OmpPromptImage[] = [], bound?: PlanBound): Promise<{ accepted: true; turnId: string }> {
     const entry = entryOf(sessionId);
     if (!entry) throw Object.assign(new Error("The target turn has ended"), { errorCode: ErrorCodes.TURN_NOT_FOUND });
-    return entry.steer(content, expectedTurnId, userMessageId, requiresSkill, images);
+    return entry.steer(content, expectedTurnId, userMessageId, requiresSkill, images, bound);
   }
 
   async function rename(
@@ -3306,7 +3337,7 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
     return { ok: false, reason: "unknown", detail: "no dialog with this id was raised" };
   }
 
-  function resolveAsk(resolution: AskToolResolution): OmpResolution {
+  function resolveAsk(resolution: AskToolResolution, bound?: PlanBound & {expectedTurnId: string}): OmpResolution {
     for (const entry of entries.values()) {
       const pending = entry.askRequests.get(resolution.requestId);
       if (!pending) continue;
@@ -3316,6 +3347,7 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
       if (resolution.sessionId !== pending.sessionId) {
         return { ok: false, reason: "stale", detail: "the answer names another session" };
       }
+      if (bound) entry.bindRemoteInput(bound.expectedTurnId, bound);
       const first = (resolution.answers ?? [])[0];
       const chosen = first?.[0] ?? "";
       const runner = entry.activeRunner();
@@ -3436,8 +3468,8 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
   async function readSubagentTranscript(
     sessionId: string,
     subagentId: string,
-    fromByte?: number,
-  ): Promise<{ cursor: { fromByte: number; nextByte: number; reset: boolean }; messages: UiMessage[] }> {
+    fromByte?: number, identifyRecording = false,
+  ): Promise<{ recordingId?: string; recordingSize?: number; cursor: { fromByte: number; nextByte: number; reset: boolean }; messages: UiMessage[] }> {
     const entry = entryOf(sessionId);
     const runner = entry?.activeRunner() ?? null;
     if (!runner) {
@@ -3448,7 +3480,7 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
     if (typeof subagentId !== "string" || !subagentId.trim()) {
       throw Object.assign(new Error("a subagent id is required"), { errorCode: ErrorCodes.INVALID_ARGUMENT });
     }
-    return runSubagentRead(() => runner.readSubagentTranscript(subagentId, fromByte));
+    return runSubagentRead(() => runner.readSubagentTranscript(subagentId, fromByte, identifyRecording));
   }
 
   /**
@@ -3632,6 +3664,8 @@ export function createOmpSessionBridge(options: OmpSessionBridgeOptions): OmpSes
     hasKnownRequest,
     workingDirectory,
     projectDirectory: (sessionId) => entryOf(sessionId)?.projectDirectory ?? null,
+    activeItems: id => entryOf(id)?.activeItems.snapshot() ?? [],
+    activePermission: id => entryOf(id)?.activePermission(),
     resurfaceOpenRequests: (sessionId?: string) => {
       if (sessionId !== undefined) return entryOf(sessionId)?.resurfaceOpenRequests() ?? 0;
       let count = 0;

@@ -200,11 +200,12 @@ export function registerApplicationStartup(deps: StartupDependencies): void {
     // This product runs local OMP only. Do not restore or connect Pi hosts.
     state.backendRouter = null;
     setActiveRemoteHostsBoot(null);
-    const mobileRelay = createMobileRelayService({ dataDir, getHost, storage: safeStorage,
+    const mobileRelay = createMobileRelayService({ dataDir, getHost, invoke: invokeIpc, storage: safeStorage,
+      onPlanExpiry: event => sendToRenderer(IPC.event.plansChanged, event),
       report: () => logger.app("runtime", "warn", "mobile relay unavailable") });
     app.once("before-quit", () => mobileRelay.close());
     state.agentHostBridge = createAgentHostBridge({
-      relayAuthority: mobileRelay.authorize,
+      mobilePlans: mobileRelay.plans, relayAuthority: mobileRelay.authorize,
       invoke: invokeIpc,
       channels: IPC.invoke,
       getHost,

@@ -21,6 +21,8 @@
  *      and decisions that arrive afterwards are counted as late instead of
  *      being attributed to whatever runs next.
  */
+import { stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import type { AgentEvent, AgentEventEnvelope, AppError, UiMessage } from "@pi-desktop/shared";
 
 import { OmpRuntimeError } from "../errors.js";
@@ -621,7 +623,8 @@ export class OmpSessionRunner {
   async readSubagentTranscript(
     subagentId: string,
     fromByte?: number,
-  ): Promise<{ cursor: { fromByte: number; nextByte: number; reset: boolean }; messages: UiMessage[] }> {
+    identifyRecording = false,
+  ): Promise<{ recordingId?: string; recordingSize?: number; cursor: { fromByte: number; nextByte: number; reset: boolean }; messages: UiMessage[] }> {
     this.throwIfDisposed();
     this.requireSubagentSubscription();
     const start = normalizeFromByte(fromByte);
@@ -668,6 +671,11 @@ export class OmpSessionRunner {
       if (row) messages.push(row);
     }
     return {
+      ...(identifyRecording ? await (async () => {
+        const info = await stat(parsed.sessionFile, { bigint: true });
+        const identity = [parsed.sessionFile, info.dev, info.ino, info.birthtimeNs].join("\0");
+        return { recordingId: createHash("sha256").update(identity).digest("hex"), recordingSize: Number(info.size) };
+      })() : {}),
       cursor: { fromByte: parsed.fromByte, nextByte: parsed.nextByte, reset: parsed.reset },
       messages,
     };

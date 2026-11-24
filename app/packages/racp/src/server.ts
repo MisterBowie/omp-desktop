@@ -21,7 +21,8 @@ import {
 } from "@pi-desktop/shared";
 import * as Value from "typebox/value";
 
-import { authorizeMobile, mobileAttach, mobileEvent, mobileSessionList, requireMobileGrant, type MobileBinding } from "./mobile-profile.js";
+import { MobileOperations, boundMobileEvent } from "./mobile-operations.js";
+import { authorizeMobile, checkScope, mobileSessionList, requireMobileGrant, type MobileBinding } from "./mobile-profile.js";
 import type { ConnectionAuth, DeviceTokenAuthenticator } from "./auth.js";
 import type { RacpHostOperations } from "./host-operations.js";
 import {
@@ -62,7 +63,7 @@ export type RacpServerOptions = {
   initializeTimeoutMs?: number;
 };
 
-type Subscription = { id: string; sessionId?: string };
+type Subscription = { id: string; sessionId?: string; hub?: import("@pi-desktop/agent-host").EventHub };
 
 type ServerRequestWaiter = {
   resolve: (value: unknown) => void;
@@ -78,6 +79,7 @@ export class RacpConnection {
   get initialized(): boolean { return this.phase === "ready"; }
   receiveLimit?: number;
   readonly subscriptions = new Map<string, Subscription>();
+  readonly historyBoundaries = new Map<string, string | null>();
   readonly terminals = new Set<string>();
   private readonly pendingServerRequests = new Map<string, ServerRequestWaiter>();
   private serverRequestCounter = 0;
@@ -163,6 +165,7 @@ export class RacpServer {
   readonly limits: RacpLimits;
   readonly policy: RacpPolicy;
   readonly capabilities: RacpServerCapabilities;
+  private readonly mobileOps?: MobileOperations;
   private readonly connections = new Map<string, RacpConnection>();
   private readonly handlers: Map<RacpOperation, OperationHandler>;
   private readonly now: () => number;
@@ -185,11 +188,12 @@ export class RacpServer {
       remoteHostProfile: true,
       toolRelay: false,
       terminal: Boolean(options.operations.terminal),
-      ...(options.mobile ? { mobileRelayProfile: 1, serverRequests: false, remoteHostProfile: false, history: false, hostEvents: false, eventReplay: false, terminal: false } as const : {}),
+      ...(options.mobile ? { mobileRelayProfile: 1, serverRequests: false, remoteHostProfile: false, history: true, hostEvents: true, eventReplay: true, terminal: false } as const : {}),
       notifications: false,
       bindings: ["RACP-WS"],
     };
     this.handlers = createOperations();
+    if (options.mobile) this.mobileOps = new MobileOperations(options.mobile, options.agentHost, this.limits);
   }
 
   get isMobile() { return Boolean(this.options.mobile); }
@@ -256,6 +260,7 @@ export class RacpServer {
   /** Stop accepting and close every connection; running turns are untouched. */
   close(): void {
     this.closed = true;
+    this.mobileOps?.events.close();
     for (const connection of [...this.connections.values()]) {
       connection.close(1001, "server closing");
       this.release(connection);
@@ -269,7 +274,8 @@ export class RacpServer {
   private release(connection: RacpConnection): void {
     if (!this.connections.delete(connection.id)) return;
     for (const subscription of connection.subscriptions.values()) {
-      this.options.agentHost.unsubscribe(subscription.id, subscription.sessionId);
+      if (subscription.hub) subscription.hub.unsubscribe(subscription.id);
+      else this.options.agentHost.unsubscribe(subscription.id, subscription.sessionId);
     }
     connection.subscriptions.clear();
     for (const terminalId of connection.terminals) {
@@ -325,28 +331,36 @@ export class RacpServer {
       throw new RacpError("PROTOCOL_MISMATCH", "connection/initialize must complete first");
     }
     const mobile = this.options.mobile;
+    let session: string | undefined;
     if (mobile) {
       if (params != null && (typeof params !== "object" || Array.isArray(params))) {
         throw new RacpError("INVALID_ARGUMENT", "mobile operation parameters must be an object");
       }
-      await authorizeMobile(mobile, connection.principal, this.options.agentHost, method, (params ?? {}) as Record<string, unknown>);
+      session = await authorizeMobile(mobile, connection.principal, this.options.agentHost, method, (params ?? {}) as Record<string, unknown>);
       if (connection.isClosed) throw new RacpError("HOST_DISCONNECTED", "connection closed");
       if (method === "session/list") {
-        const summaries = await this.options.operations.sessions.list();
-        const visible = mobileSessionList(requireMobileGrant(mobile, connection.principal), summaries);
-        return { sessions: visible.map(s => this.options.agentHost.describeSession(s)) };
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const hub = await this.mobileOps!.events.get(connection.principal);
+          const fence = hub.hostStream().cursor();
+          const summaries = await this.options.operations.sessions.list();
+          if (await this.mobileOps!.events.get(connection.principal) !== hub || hub.hostStream().lastSequence !== fence.sequence) continue;
+          const visible = mobileSessionList(requireMobileGrant(mobile, connection.principal), summaries);
+          return { sessions: visible.map(s => this.options.agentHost.describeSession(s)), cursor: fence };
+        }
+        throw new RacpError("CONFLICT", "session list changed during recovery", { retriable: true });
       }
     }
     if (!(method in RACP_OPERATIONS)) throw new RacpError("METHOD_NOT_FOUND", `unknown operation ${method}`);
     const operation = method as RacpOperation;
     const handler = this.handlers.get(operation);
-    if (!handler) throw new RacpError("METHOD_NOT_FOUND", `unknown operation ${method}`);
+    if (!handler && !mobile) throw new RacpError("METHOD_NOT_FOUND", `unknown operation ${method}`);
     if (!rolesAllowOperation(connection.principal.roles, operation)) {
       throw new RacpError("FORBIDDEN", `principal lacks the role for ${operation}`);
     }
     const context: OperationContext = {
       connection,
       principal: connection.principal,
+      mobileHub: await this.mobileOps?.events.get(connection.principal),
       agentHost: this.options.agentHost,
       operations: this.options.operations,
       authenticator: this.options.authenticator,
@@ -365,13 +379,18 @@ export class RacpServer {
       },
       log: this.options.log,
     };
-    const result = await handler(context, (params ?? {}) as Record<string, unknown>);
-    return mobile && method === "session/attach" ? mobileAttach(result as Awaited<ReturnType<AgentHost["attach"]>>) : result;
+    const input = (params ?? {}) as Record<string, unknown>;
+    const fallback = () => handler!(context, input);
+    if (!mobile || !this.mobileOps) return fallback();
+    const verify = () => checkScope(mobile, connection.principal, operation, session);
+    const result = await this.mobileOps.perform(context, method, input, session, verify, fallback);
+    verify();
+    if (Buffer.byteLength(JSON.stringify(result)) > (connection.receiveLimit ?? this.limits.maxFrameBytes) - 128) throw new RacpError("PAYLOAD_TOO_LARGE", "response exceeds negotiated limit");
+    return result;
   }
 
   private deliverEvent(connection: RacpConnection, envelope: RacpEventEnvelope): void {
-    if (this.options.mobile && !mobileEvent(this.options.mobile, connection.principal, this.options.agentHost, envelope)) return;
-    connection.notify(RACP_EVENT_NOTIFICATION, envelope);
+    connection.notify(RACP_EVENT_NOTIFICATION, this.isMobile ? boundMobileEvent(envelope, (connection.receiveLimit ?? this.limits.maxFrameBytes) - 128) : envelope);
   }
 
   private initialize(connection: RacpConnection, params: unknown): RacpInitializeResult {

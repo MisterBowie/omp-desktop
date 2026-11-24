@@ -8,6 +8,7 @@
  * session that truly has no transcript.
  */
 import { describe, expect, it } from "vitest";
+import { historyLocator } from "@pi-desktop/shared/history-locator";
 
 import { OmpHistoryError, projectOmpHistory } from "./history.js";
 
@@ -82,6 +83,16 @@ describe("projectOmpHistory", () => {
     expect(result.messages[2].error).toBeUndefined();
     expect(JSON.stringify(entries)).toBe(before);
     expect(projectOmpHistory(entries, "aborted", { sessionId: "s" })).toEqual(result);
+  });
+
+  it("reads a completed live message by a unique native locator and refuses ambiguous twins", () => {
+    const message = textMessage("assistant", "same time and content");
+    const entries = [entry("one", null, message)];
+    const first = projectOmpHistory(entries, "one", {sessionId: "s"}).messages[0]!;
+    const around = historyLocator("s", {...first, id: "live-generation-1"});
+    const window = {sessionId: "s", messageLimit: 1, messageAround: around};
+    expect(projectOmpHistory(entries, "one", window).messages).toEqual([first]);
+    expect(projectOmpHistory([...entries, entry("two", "one", message)], "two", window).messages).toEqual([]);
   });
 
   it("is stable across reads: the same transcript returns the same ids", () => {

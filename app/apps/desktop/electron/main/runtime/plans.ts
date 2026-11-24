@@ -662,6 +662,7 @@ async function dispatchApprovedPlanToOmp(
     const started = await omp.prompt({
       sessionId: execution.sessionId,
       content: approvedPlanInstruction(execution),
+      ...runtimeState.agentHostBridge?.mobilePlans?.execution(execution.sessionId, execution.proposalId, execution.targetPermissionMode),
       projectPath:
         typeof session.projectPath === "string" && session.projectPath.trim()
           ? session.projectPath.trim()

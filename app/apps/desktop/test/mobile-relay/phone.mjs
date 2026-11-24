@@ -5,7 +5,7 @@ import WebSocket from "ws";
 import { MAX_WIRE_BYTES, ProtectedChannel } from "@pi-desktop/mobile-relay";
 import { RacpClient } from "@pi-desktop/racp";
 
-export async function openPhone({ relayUrl, serverId, desktopKey, token, binary = true, intercept, preface }) {
+export async function openPhone({ relayUrl, serverId, desktopKey, token, binary = true, intercept, preface, maxReceiveBytes }) {
   const connectionId = randomBytes(16).toString("base64url");
   const url = new URL(relayUrl);
   url.search = new URLSearchParams({ v: "2", role: "client", serverId, connectionId }).toString();
@@ -47,8 +47,9 @@ export async function openPhone({ relayUrl, serverId, desktopKey, token, binary 
   });
   auth.promise.catch(() => {});
   const events = [];
+  let onDelivery;
   const client = new RacpClient({
-    client: { name: "mobile-test", version: "1" }, reconnect: { enabled: false }, onEvent: e => events.push(e),
+    maxReceiveBytes, client: { name: "mobile-test", version: "1" }, reconnect: { enabled: false }, onEvent: e => { events.push(e); onDelivery?.(e); },
     transport: async () => {
       await auth.promise;
       return {
@@ -57,6 +58,10 @@ export async function openPhone({ relayUrl, serverId, desktopKey, token, binary 
       };
     },
   });
-  return { auth: auth.promise, socket, channel, closed, client, events, sent: () => sent, received: () => received,
-    credentialsSent: () => credentialsSent, call: (method, params) => client.request(method, params) };
+  return { onDelivery(fn) { onDelivery = fn; }, auth: auth.promise, socket, channel, closed, client, events, sent: () => sent, received: () => received,
+    credentialsSent: () => credentialsSent, async call(method, params) {
+      const caller = new Error(method);
+      try { return await client.request(method, params); }
+      catch (error) { error.message = method + " — " + error.message; error.stack += "\\n" + caller.stack; throw error; }
+    } };
 }

@@ -84,6 +84,7 @@ export class EventStream {
 
   /** Decide how a subscriber that presents `after` catches up (spec §8). */
   replay(after: RacpCursor | undefined): ReplayDecision {
+    this.evict(this.clock.now());
     if (!after) return { status: "live" };
     if (after.epoch !== this.epoch) return { status: "resync", reason: "epoch" };
     if (after.sequence > this.sequence) return { status: "resync", reason: "ahead" };
@@ -133,6 +134,7 @@ type Subscription = {
   maxOutstanding: number;
   outstanding: number;
   lastDelivered: RacpCursor;
+  acknowledged: RacpCursor;
 };
 
 /**
@@ -143,6 +145,12 @@ type Subscription = {
  * cursor instead of losing anything (spec §8).
  */
 export class EventHub {
+  private readonly observers = new Set<(draft: EventDraft) => void>();
+  observe(listener: (draft: EventDraft) => void): () => void {
+    this.observers.add(listener);
+    return () => this.observers.delete(listener);
+  }
+
   private readonly streams = new Map<string, EventStream>();
   private readonly host: EventStream;
   private readonly subscriptions = new Map<string, Subscription>();
@@ -175,6 +183,7 @@ export class EventHub {
   publish(draft: EventDraft): RacpEventEnvelope {
     const stream = draft.scope === "host" ? this.host : this.stream(requireSession(draft));
     const envelope = stream.append(draft);
+    for (const observer of this.observers) observer(draft);
     for (const subscription of [...this.subscriptions.values()]) {
       if (subscription.scope !== draft.scope) continue;
       if (draft.scope === "session" && subscription.sessionId !== draft.sessionId) continue;
@@ -194,6 +203,7 @@ export class EventHub {
       maxOutstanding: params.maxOutstanding ?? this.defaultMaxOutstanding,
       outstanding: 0,
       lastDelivered: params.after ?? stream.cursor(),
+      acknowledged: params.after ?? stream.cursor(),
     };
     const decision = stream.replay(params.after);
     this.subscriptions.set(id, subscription);
@@ -205,6 +215,7 @@ export class EventHub {
       replayComplete = false;
       resyncReason = decision.reason;
       subscription.lastDelivered = stream.cursor();
+      subscription.acknowledged = { epoch: stream.epoch, sequence: 0 };
     } else {
       subscription.lastDelivered = stream.cursor();
     }
@@ -226,8 +237,16 @@ export class EventHub {
   ack(subscriptionId: string, sequence: number): void {
     const subscription = this.subscriptions.get(subscriptionId);
     if (!subscription) return;
-    if (sequence >= subscription.lastDelivered.sequence) subscription.outstanding = 0;
-    else subscription.outstanding = Math.max(0, subscription.lastDelivered.sequence - sequence);
+    if (sequence < subscription.acknowledged.sequence || sequence > subscription.lastDelivered.sequence) return;
+    subscription.acknowledged = { epoch: subscription.lastDelivered.epoch, sequence };
+    subscription.outstanding = subscription.lastDelivered.sequence - sequence;
+  }
+
+  close(error: RacpError): void {
+    for (const [id, subscription] of this.subscriptions) {
+      this.subscriptions.delete(id);
+      subscription.sink.close(error, subscription.acknowledged);
+    }
   }
 
   subscriptionCount(): number {
@@ -247,9 +266,9 @@ export class EventHub {
       this.subscriptions.delete(subscription.id);
       subscription.sink.close(
         racpError("CLIENT_TOO_SLOW", "subscriber did not acknowledge durable events in time", {
-          details: { lastSafeCursor: subscription.lastDelivered },
+          details: { lastSafeCursor: subscription.acknowledged },
         }),
-        subscription.lastDelivered,
+        subscription.acknowledged,
       );
       return;
     }
