@@ -209,6 +209,25 @@ docs/validation/Mobile-remote-MR0-20261121.md、app/AGENTS.md 及所改目录的
 docs/validation/Mobile-remote-MR3a-<日期>.md，更新看板 R30 和 HANDOFF.md。
 ```
 
+## 手机远程 MR3b：手机数据与断线恢复（R30）
+
+```text
+请在 worktree .worktrees/mobile-remote-mr3b（分支 codex/mobile-remote-mr3b）执行 R30 的 MR3b。
+不要切换到其他分支，不要在根目录检出或 main 上工作。
+
+先阅读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md（重点第 13 节）、
+app/docs/spec/03-runtime/23-mobile-remote-relay.md 第 5–8 节、
+docs/validation/Mobile-remote-MR3a-20261123.md（含复审发现）、app/AGENTS.md 及所改目录的 AGENTS.md。
+
+按规划第 13 节实现原生历史、子智能体、计划、追加引导、模型视图与配置、断线恢复，
+并处理 MR3a 的两项遗留。沿用 MR3a 的夹具与本地中继 omp-relay:mr2-dev（DOCKER_CONTEXT=desktop-linux）。
+不做配对和界面，不改 OMP 核心，不调用付费模型，不提交、推送，不启动其他代理。
+
+验收：单元测试；E2E-MOBILE-versioned-plan-decision、resume-and-resync 及 MR3a 延期子项；
+相关包测试与桌面回归不退步；结果写入 docs/validation/Mobile-remote-MR3b-<日期>.md，
+更新看板 R30 和 HANDOFF.md。
+```
+
 ## 每轮结束时要求模型回答
 
 ```text

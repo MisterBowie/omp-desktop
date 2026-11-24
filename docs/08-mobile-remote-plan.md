@@ -22,6 +22,7 @@
 | 2026-11-22 | 工具链 | MR2 只用 Docker Desktop 构建和测试中继，本机不装 Erlang/Elixir |
 | 2026-11-23 | MR2 | 复审通过并提交（`85a5dde9`）；保留导入的两个基础镜像，删除临时文件；开始 MR3 |
 | 2026-11-23 | MR3 拆分 | 规划方把 MR3 拆为 MR3a（通道与权限）、MR3b（手机数据）、MR3c（配对与界面），每步单独分支、单独验收 |
+| 2026-11-24 | MR3a | 复审通过并提交（`4ee822cc`）；开始 MR3b |
 
 2026-11-19 选择的“与桌面相同”按 2026-11-20 的说明收窄为第 5 节的第一版范围，其余功能以后逐项加入。
 
@@ -116,7 +117,7 @@
 | MR1 协议与安全规范 | 见第 10 节 | 用户确认规范；`docs:check` 通过 |
 | MR2 中继 | Paseo Elixir 中继 v2 的小分支：匿名安装凭证、连接准入、按安装计的连接与流量配额；Docker 镜像；保留 Apache-2.0 许可与修改声明；只在 Docker 容器内构建和测试（见第 11 节） | 两端转发测试；测试断言中继上只有密文；超出配额被拒绝 |
 | MR3a 通道与权限 | 见第 12 节 | E2E-MOBILE-protected-records、operation-allowlist、owner-settles-approvals、gate-ceiling、turn-control |
-| MR3b 手机数据 | 原生历史分页、子智能体列表与读取、待决计划与按版本批准、追加引导、模型视图、断线重新同步（规范第 5、8 节） | E2E-MOBILE-versioned-plan-decision、resume-and-resync |
+| MR3b 手机数据 | 见第 13 节 | E2E-MOBILE-versioned-plan-decision、resume-and-resync；补齐 MR3a 五个场景中延至 MR3b 的子项 |
 | MR3c 配对与界面 | 配对码与二维码、`connection/pair`、设备列表与吊销、中继选择与同意、权限上限设置界面、多语言（规范第 3、4 节） | E2E-MOBILE-pair-and-revoke；界面组件测试 |
 | MR4 手机 App 第一版 | Capacitor iOS/Android；第 5 节功能；复用渲染组件；令牌存 Keychain/Keystore 并要求生物识别 | 模拟器和真机对接本地中继；桌面行为不变（桌面全量测试） |
 | MR5 推送网关 | APNs/FCM；推送不带内容 | 推送内容抽检 |
@@ -205,7 +206,7 @@
 
 2026-11-23 完成并复审，结果见 [MR2 证据](validation/Mobile-remote-MR2-20261122.md)（提交 `85a5dde9`）。复审发现计量路径每条消息一次同步落盘，已列为 MR6 前置条件。
 
-## 12. MR3a 执行说明（交给 Codex）
+## 12. MR3a 执行说明（已完成）
 
 分支 `codex/mobile-remote-mr3a`，worktree `.worktrees/mobile-remote-mr3a`，基于 MR2。只做第 23 号规范第 1、2、4、5、6、7 节中下列部分；配对界面和新的数据操作留给 MR3c、MR3b。代码放在新的模块里，不依赖 R12 计划删除的 `electron/main/remote/` 与 `apps/pi-host`，也不往 `electron/main/index.ts` 等大模块里堆逻辑。
 
@@ -217,7 +218,23 @@
 
 验证：单元测试；以及用命令行测试客户端经本地中继（Docker 中的 `omp-relay:mr2-dev`，`DOCKER_CONTEXT=desktop-linux`）驱动真实 OMP 运行时和本地脚本化模型，完成上表 5 个 E2E 场景；桌面现有相关测试不回归。不调用付费模型。结果写入 `docs/validation/Mobile-remote-MR3a-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
 
-## 13. 待用户决定
+2026-11-24 完成并复审，结果见 [MR3a 证据](validation/Mobile-remote-MR3a-20261123.md)（提交 `4ee822cc`）。复审发现两项留给 MR3b：渲染进程可在 `agentPrompt` 中自带 `relayOrigin`；gate 暂时禁止中继回合提交计划和目标。
+
+## 13. MR3b 执行说明（交给 Codex）
+
+分支 `codex/mobile-remote-mr3b`，worktree `.worktrees/mobile-remote-mr3b`，基于 MR3a。按第 23 号规范第 5、6、7、8 节实现手机数据操作和断线恢复；配对和界面留给 MR3c。沿用 MR3a 的设备来源、准入上限、白名单和测试夹具，不另起一套。
+
+1. **原生历史**：`session/history` 接桌面的原生历史读取（`sessionGet → withOmpHistory → readHistory`），按规范第 5 节分页（`beforeItemId` 不含自身、单页上限 200 条与字节预算、稳定条目 ID、`itemId` 单条读取与截断标记、`CURSOR_EXPIRED`）；`session/attach` 返回最新一页原生历史，替换 MR3a 中暂时清空的快照。
+2. **子智能体**：`subagent/list`、`subagent/read`，游标由桌面映射到原生字节偏移，记录被替换或截断时返回 `reset`，不接受客户端提供的文件路径。
+3. **计划**：`plan/pending`（含按版本的正文分页与 SHA-256）和按版本的 `approval/respond`（`kind=plan`），经 `plans.resolve` 完成；批准时所选权限模式受上限约束，越界的选择在改动持久状态前拒绝；上限和设备归属带入计划后续执行。解除 MR3a 中 gate 对中继回合 `SubmitPlan` 的禁止；目标（goal）仍不对手机开放。
+4. **追加引导**：`turn/steer` 带 `expectedTurnId`，送达时核对当前回合；当前回合权限比上限宽时先收紧再注入，无法收紧就拒绝；回合已结束、已替换或不存在时返回 `CONFLICT`，不隐式排队。
+5. **模型视图与配置**：`session/models` 只读返回当前和可选的模型绑定，不含密钥、地址和原始配置；`session/configure` 只接受显示的 `mode/providerId/modelId/thinkingLevel` 与版本号，拒绝写入权限模式。
+6. **断线恢复**（规范第 8 节）：按手机可见视图过滤后再分配顺序号，范围变化时开新 epoch；`replayComplete:false` 或首次接入时，从实际等待方取一致的快照（会话与队列、最新一页原生历史、开放的审批与提问、待决计划），用顺序号或版本号做栅栏，竞争时重试，再接续实时事件。
+7. **MR3a 遗留**：渲染进程经 IPC 发来的 `relayOrigin` 一律剥除，只允许主进程内部调用携带；补齐 MR3a 五个场景中标为“延至 MR3b”的子项。
+
+验证：单元测试；用 MR3a 的命令行测试客户端经本地中继（`omp-relay:mr2-dev`）驱动真实 OMP 运行时和本地脚本化模型，完成 `E2E-MOBILE-versioned-plan-decision`、`E2E-MOBILE-resume-and-resync`，并补测 MR3a 延期子项；相关包测试与桌面回归不退步。不调用付费模型。结果写入 `docs/validation/Mobile-remote-MR3b-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
+
+## 14. 待用户决定
 
 1. Apple 开发者账号、App 名称和包标识（与桌面的应用标识、更新源分开）。
 2. 大陆节点的备案主体和预算；官方中继的配额策略（免费额度、超出后怎么办），MR6 上线前确定。
