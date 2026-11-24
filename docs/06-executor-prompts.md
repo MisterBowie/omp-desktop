@@ -228,6 +228,25 @@ docs/validation/Mobile-remote-MR3a-20261123.md（含复审发现）、app/AGENTS
 更新看板 R30 和 HANDOFF.md。
 ```
 
+## 手机远程 MR3c：配对与界面（R30）
+
+```text
+请在 worktree .worktrees/mobile-remote-mr3c（分支 codex/mobile-remote-mr3c）执行 R30 的 MR3c。
+不要切换到其他分支，不要在根目录检出或 main 上工作。
+
+先阅读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md（重点第 14 节）、
+app/docs/spec/03-runtime/23-mobile-remote-relay.md 第 3、4 节、MR3a 与 MR3b 的验证记录、
+app/AGENTS.md 与 apps/desktop/src、electron、packages/i18n 下的 AGENTS.md。
+
+按规划第 14 节完成开启与同意、配对码与二维码、connection/pair、设备管理与吊销、
+权限上限设置和多语言。不读写已安装 OMP Desktop 的钥匙串条目；需要真实钥匙串交互时停下说明。
+沿用本地中继 omp-relay:mr2-dev（DOCKER_CONTEXT=desktop-linux）。不改 OMP 核心，
+不调用付费模型，不提交、推送，不启动其他代理。
+
+验收：单元与组件测试；E2E-MOBILE-pair-and-revoke；相关包测试与桌面回归不退步；
+结果写入 docs/validation/Mobile-remote-MR3c-<日期>.md，更新看板 R30 和 HANDOFF.md。
+```
+
 ## 每轮结束时要求模型回答
 
 ```text

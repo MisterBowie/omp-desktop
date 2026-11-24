@@ -23,6 +23,8 @@
 | 2026-11-23 | MR2 | 复审通过并提交（`85a5dde9`）；保留导入的两个基础镜像，删除临时文件；开始 MR3 |
 | 2026-11-23 | MR3 拆分 | 规划方把 MR3 拆为 MR3a（通道与权限）、MR3b（手机数据）、MR3c（配对与界面），每步单独分支、单独验收 |
 | 2026-11-24 | MR3a | 复审通过并提交（`4ee822cc`）；开始 MR3b |
+| 2026-11-24 | MR3b | 复审通过并提交（`95521103`）；开始 MR3c |
+| 2026-11-24 | 手机 App | 先做 Android，iOS 放到后面；Android 第一版先在 GitHub Releases 发 APK |
 
 2026-11-19 选择的“与桌面相同”按 2026-11-20 的说明收窄为第 5 节的第一版范围，其余功能以后逐项加入。
 
@@ -118,8 +120,11 @@
 | MR2 中继 | Paseo Elixir 中继 v2 的小分支：匿名安装凭证、连接准入、按安装计的连接与流量配额；Docker 镜像；保留 Apache-2.0 许可与修改声明；只在 Docker 容器内构建和测试（见第 11 节） | 两端转发测试；测试断言中继上只有密文；超出配额被拒绝 |
 | MR3a 通道与权限 | 见第 12 节 | E2E-MOBILE-protected-records、operation-allowlist、owner-settles-approvals、gate-ceiling、turn-control |
 | MR3b 手机数据 | 见第 13 节 | E2E-MOBILE-versioned-plan-decision、resume-and-resync；补齐 MR3a 五个场景中延至 MR3b 的子项 |
-| MR3c 配对与界面 | 配对码与二维码、`connection/pair`、设备列表与吊销、中继选择与同意、权限上限设置界面、多语言（规范第 3、4 节） | E2E-MOBILE-pair-and-revoke；界面组件测试 |
-| MR4 手机 App 第一版 | Capacitor iOS/Android；第 5 节功能；复用渲染组件；令牌存 Keychain/Keystore 并要求生物识别 | 模拟器和真机对接本地中继；桌面行为不变（桌面全量测试） |
+| MR3c 配对与界面 | 见第 14 节 | E2E-MOBILE-pair-and-revoke；设置页组件测试 |
+| MR4a Android 骨架与通道 | Capacitor Android 工程；WebView 中运行同一份受保护 Noise 通道并在设备上复验已知答案；扫码配对；设备令牌存 Android Keystore 并要求生物识别；经本地中继连上桌面 | 设备或模拟器上配对、重连、被吊销 |
+| MR4b Android 界面 | 会话列表、对话记录、工具与子智能体详情、审批卡、提问卡、计划卡、输入框（发送、引导、停止）、模型视图；复用渲染组件；前后台切换与重连 | E2E-MOBILE-session-on-device；桌面行为不变 |
+| MR4c Android 发布 | 发布签名、APK 构建与校验、GitHub Releases 分发说明 | 签名 APK 在真机安装验收 |
+| MR4i iOS | Capacitor iOS；需要 Apple 开发者账号 | 放到 Android 之后 |
 | MR5 推送网关 | APNs/FCM；推送不带内容 | 推送内容抽检 |
 | MR6 官方中继上线 | 前置：中继计量改为按块预扣并按安装分片，去掉每条消息一次同步落盘（MR2 复审发现）；镜像与依赖的分发方式。先上线香港/海外节点；大陆节点完成 ICP 备案和合规审查后再上线 | 吞吐基准达标；部署检查、监控、成本上限 |
 | MR7 扩展 | 按需加入更多手机功能；国内 Android 厂商推送；局域网直连 | 每批单独验收 |
@@ -220,7 +225,7 @@
 
 2026-11-24 完成并复审，结果见 [MR3a 证据](validation/Mobile-remote-MR3a-20261123.md)（提交 `4ee822cc`）。复审发现两项留给 MR3b：渲染进程可在 `agentPrompt` 中自带 `relayOrigin`；gate 暂时禁止中继回合提交计划和目标。
 
-## 13. MR3b 执行说明（交给 Codex）
+## 13. MR3b 执行说明（已完成）
 
 分支 `codex/mobile-remote-mr3b`，worktree `.worktrees/mobile-remote-mr3b`，基于 MR3a。按第 23 号规范第 5、6、7、8 节实现手机数据操作和断线恢复；配对和界面留给 MR3c。沿用 MR3a 的设备来源、准入上限、白名单和测试夹具，不另起一套。
 
@@ -234,7 +239,26 @@
 
 验证：单元测试；用 MR3a 的命令行测试客户端经本地中继（`omp-relay:mr2-dev`）驱动真实 OMP 运行时和本地脚本化模型，完成 `E2E-MOBILE-versioned-plan-decision`、`E2E-MOBILE-resume-and-resync`，并补测 MR3a 延期子项；相关包测试与桌面回归不退步。不调用付费模型。结果写入 `docs/validation/Mobile-remote-MR3b-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
 
-## 14. 待用户决定
+2026-11-24 完成并复审，结果见 [MR3b 证据](validation/Mobile-remote-MR3b-20261124.md)（提交 `95521103`）。已知限制：固定版本的 OMP 无法在回合运行中收窄权限，手机向比上限宽的回合追加引导会被拒绝。
 
-1. Apple 开发者账号、App 名称和包标识（与桌面的应用标识、更新源分开）。
-2. 大陆节点的备案主体和预算；官方中继的配额策略（免费额度、超出后怎么办），MR6 上线前确定。
+## 14. MR3c 执行说明（交给 Codex）
+
+分支 `codex/mobile-remote-mr3c`，worktree `.worktrees/mobile-remote-mr3c`，基于 MR3b。按第 23 号规范第 3、4 节完成桌面侧的配对与管理界面，让手机端（MR4）有完整的配对入口。界面放在 `src/features/settings` 下独立的模块里，不往 `app-store.ts` 等大模块堆逻辑；主进程逻辑继续放在 `electron/main/mobile-relay/`。
+
+1. **开启与同意**：设置页新增“手机远程”。第一次“配对手机”时先说明中继会看到什么、看不到什么，用户同意后才申请安装凭证并连接中继。中继地址第一版只支持自定义（校验为规范的 `wss://主机/ws`）；官方节点地址在 MR6 确定前不显示。关闭远程访问时断开所有中继连接，作废未使用的配对码。
+2. **生成配对**：一次性 `ppt1.` 配对码，5 分钟有效；二维码内容为 `omp-desktop://pair#offer=…`（字段按规范第 3 节）；界面显示中继来源和桌面公钥指纹；重新生成会使旧码失效。
+3. **兑换与重连**：`connection/pair` 只允许初始化和兑换一次，换得 `owner` 设备令牌（`pdt1.`），之后用设备令牌重连。第一版设备授权覆盖本桌面全部 OMP 会话，在证据中写明。
+4. **设备管理**：列出名称、角色、来源、创建时间、最近连接、吊销时间；吊销后关闭该设备全部连接与订阅、取消它排队的工作，其他设备不受影响。
+5. **权限上限设置**：`ask`、`accept-edits`、`auto` 三档，只能在桌面修改，默认 `ask`，修改对之后的准入立即生效。
+6. **多语言**：新文案按仓库惯例写入 `packages/i18n`，覆盖现有全部语言。
+7. **钥匙串**：桌面使用 Electron `safeStorage`。测试不得读写已安装的 OMP Desktop 的钥匙串条目；如果验证需要真实钥匙串交互（可能弹出系统授权框），停下说明，由用户决定。
+8. **二维码依赖**：优先复用仓库已有依赖。确需新增时，说明理由，核对锁文件的完整性哈希，并写入证据。
+
+验证：单元与组件测试；`E2E-MOBILE-pair-and-revoke`（命令行手机解析配对链接，经本地中继兑换、重连、被吊销）；跨进程风险需要时再做 Electron E2E；相关包测试与桌面回归不退步。结果写入 `docs/validation/Mobile-remote-MR3c-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
+
+## 15. 待用户决定
+
+1. Android：App 名称与包名（`applicationId`，与桌面应用标识分开）；发布签名密钥由谁保管、放在哪里（MR4c 前）。
+2. Android 测试设备：用真机（USB 调试）还是安装模拟器（MR4a 前）。
+3. 大陆节点的备案主体和预算；官方中继的配额策略（免费额度、超出后怎么办），MR6 上线前确定。
+4. iOS：Apple 开发者账号与包标识（MR4i 前）。
