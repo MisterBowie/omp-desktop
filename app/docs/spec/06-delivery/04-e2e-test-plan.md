@@ -8527,7 +8527,17 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
 
 ### E2E-MOBILE-pair-and-revoke
 
-- **MR3c** verifies the pairing consent, QR exchange and full device-management lifecycle.
+- **MR3c** uses the local Settings page and the CLI phone over a loopback Docker relay. Check
+  the canonical custom endpoint, consent disclosure, exact offer fields, origin and public key
+  fingerprint. Replace the offer and try the old code. An authenticated bootstrap connection
+  advertises no application capabilities. It closes after its single successful exchange.
+- **Settings and recovery** Verify that a new OMP session appears for the QR owner, a ceiling
+  raise requires confirmation and the next admission observes it. Disable with an outstanding
+  QR, re-enable the route and reconnect a surviving device. Revocation during a durable queue
+  write or interrupted by process exit must still remove the device's queued work.
+- **Automation** `apps/desktop/test/mobile-relay/pair.test.mjs` exercises the protected exchange.
+  `mobile-remote-settings.test.mjs` mounts the settings page. The isolated Electron
+  `mobile-relay/settings-process.test.mjs` checks the settings preload and rejects other frames.
 - **MR3** Decline then consent on desktop. Race two exchanges of one QR, try an expired QR and
   out-of-order auth/initialize. Pair a second device, open two channels with the first, queue work,
   then revoke the first from the list.

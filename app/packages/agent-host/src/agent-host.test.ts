@@ -16,6 +16,7 @@ import {
   type IdSource,
   type Principal,
   type RuntimePort,
+  type RelayAuthority,
   type SessionPort,
   type SessionSummary,
   type TurnStartRequest,
@@ -126,7 +127,7 @@ function envelope(sessionId: string, turnId: string | undefined, event: AgentEve
   return { sessionId, ...(turnId ? { turnId } : {}), ts: Date.parse("2026-09-10T00:00:01.000Z"), event };
 }
 
-function build(options: { permissionMode?: SessionSummary["permissionMode"]; queueStore?: MemoryQueueStore; allowRemoteSessionGrants?: boolean } = {}) {
+function build(options: { permissionMode?: SessionSummary["permissionMode"]; queueStore?: MemoryQueueStore; relayAuthority?: RelayAuthority; allowRemoteSessionGrants?: boolean } = {}) {
   const runtime = new FakeRuntime();
   const sessions = new FakeSessions();
   sessions.summaries.set("s1", summary("s1", options.permissionMode));
@@ -139,6 +140,7 @@ function build(options: { permissionMode?: SessionSummary["permissionMode"]; que
     clock,
     ids: new SeqIds(),
     queueStore: options.queueStore,
+    relayAuthority: options.relayAuthority,
     limits: { maxQueuedTurnsPerSession: 2 },
     allowRemoteSessionGrants: options.allowRemoteSessionGrants,
   });
@@ -324,6 +326,40 @@ describe("AgentHost turns", () => {
     expect(same.turn.id).toBe(first.turn.id);
     expect(runtime.prompts).toHaveLength(1);
     await expect(host.startTurn(owner, { ...request, input: { ...request.input, sessionMessageId: "m2" } })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+  });
+
+  it("revocation fences a pending queue append and retries a failed durable cancellation", async () => {
+    const store = new MemoryQueueStore();
+    let signalWrite!: () => void, releaseWrite!: () => void;
+    const writing = new Promise<void>(resolve => { signalWrite = resolve; });
+    const resume = new Promise<void>(resolve => { releaseWrite = resolve; });
+    const push = store.push.bind(store);
+    vi.spyOn(store, "push").mockImplementationOnce(async record => {
+      signalWrite();
+      await resume;
+      return push(record);
+    });
+    let valid = true;
+    const { host } = build({ queueStore: store, relayAuthority: async () => {
+      if (!valid) throw Error("revoked");
+      return "ask";
+    } });
+    const origin = { enrollment: "route", deviceId: "phone" };
+    await host.startTurn(owner, { sessionId: "s1", input: { text: "local" }, context: { requestId: "local" } });
+    const adding = host.startTurn({ ...controller, subject: origin.deviceId, relay: origin }, {
+      sessionId: "s1", input: { text: "queued" }, admission: "queue", context: { requestId: "phone" },
+    });
+    await writing;
+    valid = false;
+    vi.spyOn(store, "remove").mockRejectedValueOnce(Error("store unavailable"));
+    const revoking = host.cancelRelayQueue(origin);
+    releaseWrite();
+    const { turn } = await adding;
+    await expect(revoking).rejects.toThrow("store unavailable");
+    expect(host.queue.size("s1")).toBe(1);
+    await host.cancelRelayQueue(origin);
+    expect(host.getTurn(turn.id).status).toBe("canceled");
+    expect(await store.listAll()).toEqual([]);
   });
 
   it("cancels a queued collaboration message without dispatching it", async () => {

@@ -247,6 +247,26 @@ app/AGENTS.md 与 apps/desktop/src、electron、packages/i18n 下的 AGENTS.md�
 结果写入 docs/validation/Mobile-remote-MR3c-<日期>.md，更新看板 R30 和 HANDOFF.md。
 ```
 
+MR3c 候选在原工作树等待规划方复审提交。11 月 25 日使用全新匿名卷复验，手机 E2E 12/12。[交付与复验记录](validation/Mobile-remote-MR3c-20261124.md)
+
+## 手机远程 MR4a：Android 骨架与通道（R30）
+
+下面的任务书供 MR3c 复审提交后使用。2026-11-24 用户决定：App 名 OMP Remote，`applicationId` 为 `net.misterbowie.ompremote`，测试设备为 Android 真机（USB 调试），不装模拟器。
+
+```text
+在为 R30/MR4a 新建的专用分支和 worktree 中执行，以复审后的 MR3c 提交为基线。
+先读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md 第 5、7、15 节、MR3c 验证记录，
+以及运行时规范第 2–4 节、安全规范、E2E-MOBILE-pair-on-device 和所改目录的 AGENTS.md。
+
+按规划建立 Capacitor Android 工程，在 Android 真机的 WebView 复验既有 Noise 通道向量。
+用随包扫码器解析桌面 fragment，在设备上核对来源和公钥指纹。完成一次性兑换，将设备令牌
+保存在 Android Keystore 密钥保护的存储中，按规范要求用户在场解锁。经本地中继以新通道重连，
+验证桌面吊销后设备无法再接入。设备数据、证书和项目均隔离，模型使用本地夹具。
+
+记录真机型号、Android 版本、实际版本、命令、退出码及可观察结果，更新 R30 看板和交接。
+会话界面属 MR4b，签名 APK 和发布属 MR4c。
+```
+
 ## 每轮结束时要求模型回答
 
 ```text

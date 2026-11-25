@@ -1,0 +1,60 @@
+.mobile-remote-settings,
+.mobile-remote-body,
+.mobile-remote-body label,
+.mobile-remote-confirm {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mobile-remote-body {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.mobile-remote-body p,
+.mobile-remote-body dl,
+.mobile-remote-body dd {
+  margin: 0;
+}
+
+.mobile-remote-body p,
+.mobile-remote-body dt {
+  color: var(--ds-text-secondary);
+  font-size: var(--text-sm-plus);
+}
+
+.mobile-remote-actions,
+.mobile-remote-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-remote-offer svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mobile-remote-offer div {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.mobile-remote-body code {
+  display: block;
+  font-size: var(--text-sm);
+}
+
+.mobile-remote-device + .mobile-remote-device {
+  padding-top: 14px;
+  border-top: 1px solid var(--ds-border-default);
+}
+
+.mobile-remote-device dl {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 10px 0;
+}

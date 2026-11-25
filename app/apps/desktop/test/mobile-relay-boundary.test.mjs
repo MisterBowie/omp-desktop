@@ -12,7 +12,8 @@ import { hashToken, newDeviceToken } from "@pi-desktop/racp";
 import { testStorage } from "./mobile-relay/fixture.mjs";
 
 register(new URL("./helpers/ts-import-hooks.mjs", import.meta.url));
-const { MobileDeviceStore, RelayVault, readRelaySettings } = await import("../electron/main/mobile-relay/storage.ts");
+const { MobileDeviceStore } = await import("../electron/main/mobile-relay/devices.ts");
+const { RelayVault, readRelaySettings } = await import("../electron/main/mobile-relay/storage.ts");
 const { createMobileTranscripts } = await import("../electron/main/mobile-relay/transcripts.ts");
 const { attachDataSocket } = await import("../electron/main/mobile-relay/data-channel.ts");
 const url = "wss://relay.invalid/ws";
@@ -54,7 +55,7 @@ test("an explicit canonical WSS endpoint enables the relay with the ask ceiling"
   const dir = temp(t);
   assert.equal(readRelaySettings(dir), null);
   const write = relayUrl => writeFileSync(join(dir, "mobile-relay.json"), JSON.stringify({ enabled: true, relayUrl }));
-  for (const other of ["ws://relay.invalid/ws", url + "?v=2", url + "#route", "wss://user@relay.invalid/ws"]) {
+  for (const other of ["ws://relay.invalid/ws", url + "?v=2", url + "#route", "wss://user@relay.invalid/ws", "wss://a..b/ws", "wss://RELAY.invalid/ws", "wss://relay.invalid:443/ws", "wss://*.example/ws"]) {
     write(other); assert.throws(() => readRelaySettings(dir));
   }
   write(url); assert.deepEqual(readRelaySettings(dir), { relayUrl: url, remoteMaxPermissionMode: "ask" });
@@ -107,4 +108,68 @@ test("native history applies the 200-row cap, exclusive cursor, negotiated bytes
   assert.deepEqual([row.id, row.parentToolCallId, row.agentName, row.content.isError], ["e404","parent","child",true]);
   assert.ok(Buffer.byteLength(JSON.stringify(row)) <= 1000);
   await assert.rejects(data.history("s", {itemId:"withdrawn"}, 1000), e => e.code === "CURSOR_EXPIRED");
+});
+
+test("mobile offers replace, expire, and commit one owner scoped to this route", async t => {
+  const dir = temp(t);
+  const key = new RelayVault(dir, testStorage()).desktopKey().publicKey, id = wireId();
+  let time = Date.now();
+  const store = new MobileDeviceStore(dir, url, id, key, () => time);
+  const offer = () => {
+    const code = store.offer();
+    const payload = JSON.parse(Buffer.from(code.link.split("#offer=")[1], "base64url"));
+    assert.deepEqual(Object.keys(payload).sort(), ["desktopPublicKey", "expiresAt", "minimumSecurityMode", "pairingToken", "relayUrl", "serverId", "v"]);
+    assert.equal(Date.parse(payload.expiresAt), time + 300000);
+    return { code, token: payload.pairingToken, hash: hashToken(payload.pairingToken) };
+  };
+  const replaced = offer(), expiring = offer();
+  assert.equal(await store.findPairing(replaced.hash), null);
+  time += 300000;
+  assert.equal(store.exchange(expiring.hash, "Expired"), null);
+  const pending = offer();
+  const wrongRoute = new MobileDeviceStore(dir, "wss://other.invalid/ws", id, key);
+  assert.equal(wrongRoute.exchange(pending.hash, "Wrong route"), null);
+  const paired = store.exchange(pending.hash, "Phone");
+  assert.deepEqual(paired.roles, ["owner"]);
+  assert.ok(store.device(paired.deviceId).allOmpSessions);
+  assert.equal(store.exchange(pending.hash, "Duplicate"), null);
+  assert.equal(store.offerId, undefined);
+  const { listMobileDevices, revokeMobileDevice } = await import("../electron/main/mobile-relay/devices.ts");
+  const rows = listMobileDevices(dir);
+  assert.deepEqual(rows.map(r => [r.label, r.origin]), [["Phone", url]]);
+  assert.equal("tokenHash" in rows[0], false);
+  const persisted = readdirSync(join(dir, "mobile-relay")).map(f => readFileSync(join(dir, "mobile-relay", f), "utf8")).join("");
+  for (const secret of [pending.token, paired.deviceToken]) assert.equal(persisted.includes(secret), false);
+  assert.ok(persisted.includes(hashToken(paired.deviceToken)));
+  const since = new Date(time).toISOString();
+  assert.ok(revokeMobileDevice(dir, rows[0].enrollment, paired.deviceId, since));
+  assert.equal(new MobileDeviceStore(dir, url, id, key).device(paired.deviceId), undefined);
+  assert.equal(listMobileDevices(dir)[0].revokedAt, since);
+  store.offer();
+  store.invalidateOffer();
+  assert.equal(store.offerId, undefined);
+});
+
+test("disabling pending enrollment prevents a late response from reopening or saving the route", async t => {
+  const { createMobileRelayService } = await import("../electron/main/mobile-relay/service.ts");
+  const dir = temp(t), pending = Promise.withResolvers();
+  let posts = 0, dials = 0, storageChecks = 0;
+  const storage = { ...testStorage(), isEncryptionAvailable() { storageChecks++; return true; } };
+  const relay = createMobileRelayService({ dataDir: dir, storage, getHost: () => null, invoke: async () => {}, report() {},
+    io: { post() { posts++; return pending.promise; }, dial() { dials++; throw Error(); } } });
+  t.after(() => relay.close());
+  await relay.start({});
+  assert.equal(relay.state().remoteMaxPermissionMode, "ask");
+  await assert.rejects(relay.enable(url, false));
+  await assert.rejects(relay.enable(url + "#fragment", true));
+  assert.deepEqual([storageChecks, posts, dials], [0, 0, 0]);
+  const first = relay.enable(url, true);
+  assert.equal(posts, 1);
+  relay.disable();
+  pending.resolve(new Response(JSON.stringify({ installationToken: wireId(32), installationId: wireId(), serverId: wireId() }),
+    { status: 201, headers: { "cache-control": "no-store" } }));
+  await assert.rejects(first);
+  assert.equal(dials, 0);
+  assert.equal(relay.state().enabled, false);
+  assert.ok(!readdirSync(join(dir, "mobile-relay")).some(name => name.startsWith("installation-")));
 });

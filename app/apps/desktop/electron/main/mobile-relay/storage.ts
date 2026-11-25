@@ -2,8 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateNoiseKeyPair, type NoiseKeyPair } from "@pi-desktop/mobile-relay";
-import type { DeviceCredentialStore, DeviceRecord } from "@pi-desktop/racp";
-import { isGlobalPermissionMode, type RacpPermissionMode } from "@pi-desktop/shared";
+import { isGlobalPermissionMode, isMobileRelayUrl, type MobileRemoteState, type RacpPermissionMode } from "@pi-desktop/shared";
 
 export type RelaySettings = { relayUrl: string; remoteMaxPermissionMode: RacpPermissionMode };
 export function readJson<T>(path: string): T | undefined {
@@ -15,15 +14,18 @@ export function writeJson(path: string, value: unknown): void {
   writeFileSync(temporary, JSON.stringify(value), { flag: "wx", mode: 0o600, flush: true });
   renameSync(temporary, path);
 }
-export function readRelaySettings(dataDir: string): RelaySettings | null {
-  const config = readJson<{ enabled?: boolean; relayUrl?: string; remoteMaxPermissionMode?: unknown }>(join(dataDir, "mobile-relay.json"));
-  if (config?.enabled !== true) return null;
-  if (typeof config.relayUrl !== "string") throw Error("missing relay URL");
-  const url = new URL(config.relayUrl);
-  if (url.protocol !== "wss:" || url.href !== "wss://" + url.host + "/ws" || url.href !== config.relayUrl) throw Error("invalid relay URL");
-  const mode = config.remoteMaxPermissionMode ?? "ask";
+export function relayPreferences(dataDir: string): Pick<MobileRemoteState, "enabled" | "relayUrl" | "remoteMaxPermissionMode"> {
+  const config = readJson<Partial<MobileRemoteState>>(join(dataDir, "mobile-relay.json"));
+  const enabled = config?.enabled === true;
+  const relayUrl = config?.relayUrl ?? "";
+  if ((enabled || relayUrl !== "") && !isMobileRelayUrl(relayUrl)) throw Error("invalid relay URL");
+  const mode = config?.remoteMaxPermissionMode ?? "ask";
   if (!isGlobalPermissionMode(mode)) throw Error("invalid relay permission mode");
-  return { relayUrl: url.href, remoteMaxPermissionMode: mode };
+  return { enabled, relayUrl, remoteMaxPermissionMode: mode };
+}
+export function readRelaySettings(dataDir: string): RelaySettings | null {
+  const { enabled, relayUrl, remoteMaxPermissionMode } = relayPreferences(dataDir);
+  return enabled ? { relayUrl, remoteMaxPermissionMode } : null;
 }
 
 export interface SecretStorage {
@@ -82,47 +84,4 @@ export class RelayVault {
   saveInstallation(url: string, i: Installation): void {
     this.save("installation-" + digest(url) + ".json", JSON.stringify({ ...i, url }));
   }
-}
-
-export type MobileDevice = DeviceRecord & { sessionIds: string[]; scopeVersion?: string };
-/** One file per pinned (URL, route, desktop key). Synchronous atomic changes
- * serialize grant changes and scope reads in the single owning main process. */
-export class MobileDeviceStore implements DeviceCredentialStore {
-  readonly enrollment: string;
-  private readonly file: string;
-  constructor(dataDir: string, url: string, serverId: string, publicKey: Uint8Array) {
-    this.enrollment = digest(JSON.stringify([url, serverId, digest(publicKey)]));
-    const directory = join(dataDir, "mobile-relay");
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    this.file = join(directory, "grants-" + this.enrollment + ".json");
-  }
-  private rows(): MobileDevice[] { return readJson<MobileDevice[]>(this.file) ?? []; }
-  device(id: string): MobileDevice | undefined { return this.rows().find(row => row.deviceId === id && !row.revokedAt); }
-  async findDeviceByTokenHash(hash: string) { return this.rows().find(row => row.tokenHash === hash) ?? null; }
-  async saveDevice(row: MobileDevice): Promise<void> {
-    if (!/^[0-9a-f]{64}$/.test(row.tokenHash) || !Array.isArray(row.sessionIds) || !row.sessionIds.every(id => typeof id === "string")) throw Error("invalid mobile grant");
-    const stored = this.rows();
-    const previous = stored.find(r => r.deviceId === row.deviceId);
-    const rows = stored.filter(r => r.deviceId !== row.deviceId);
-    if (rows.some(r => r.tokenHash === row.tokenHash)) throw Error("duplicate device credential");
-    // Persist the schema explicitly. A caller cannot accidentally serialize a bearer.
-    const { deviceId, label, roles, tokenHash, createdAt, lastSeenAt, revokedAt, sessionIds } = row;
-    const scope = (r: MobileDevice) => JSON.stringify([[...r.roles].sort(), [...r.sessionIds].sort(), r.revokedAt, r.tokenHash]);
-    const scopeVersion = previous && scope(row) === scope(previous) ? previous.scopeVersion ?? "legacy" : randomUUID();
-    writeJson(this.file, [...rows, { deviceId, label, roles, tokenHash, createdAt, lastSeenAt, revokedAt, sessionIds, scopeVersion }]);
-  }
-  async touchDevice(id: string, lastSeenAt: string) {
-    const row = this.device(id);
-    if (row) await this.saveDevice({ ...row, lastSeenAt });
-  }
-  async revokeDevice(id: string, revokedAt: string) {
-    const row = this.device(id);
-    if (!row) return false;
-    await this.saveDevice({ ...row, revokedAt });
-    return true;
-  }
-  async listDevices() { return this.rows(); }
-  async findPairing() { return null; }
-  async savePairing(): Promise<void> { throw Error("pairing unavailable"); }
-  async consumePairing() { return false; }
 }

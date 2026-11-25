@@ -176,9 +176,12 @@ frame kind for all three records.
 
 ## 3. Pairing offer and desktop consent
 
-Remote access defaults off. Choosing “Pair first phone” on the desktop shows the selected
-operator/region and asks consent before enrollment or any relay connection. Declining leaves the
-desktop offline. After consent, register the route, open control and display a locally generated QR.
+Remote access defaults off. In Settings → Mobile remote access, enter a custom canonical WSS
+endpoint. Before enabling it, show the relay origin and explain that the operator sees IP addresses,
+anonymous routing identifiers, public handshakes, timing and traffic volume. End-to-end encryption
+prevents it from reading messages, tool output or phone credentials. Declining leaves the desktop
+offline. After consent, register the route, wait for control registration and display a locally
+generated QR. Official relay presets are deferred to MR6.
 The bundled scanner reads `omp-desktop://pair#offer=<unpadded-base64url(UTF-8 JSON)>` directly
 from the QR bytes. This format needs no browser navigation or OS URL handler. The query is empty.
 The fragment contains the entire offer.
@@ -238,6 +241,13 @@ token on the relay upgrade, in the query, subprotocol, control channel or Noise 
    live channels/subscriptions and cancels its queued turns. Serialize revocation against mutation
    admission and recheck at dispatch. Other devices stay paired. A previously running turn follows
    desktop incident/stop policy. Late events never restart it.
+
+QR exchange accepts a nonblank device label of up to 80 Unicode code points without control
+characters. Its owner grant covers every current and future OMP session on the issuing desktop.
+Existing grants that enumerate session IDs keep their scope. Grant management remains available
+offline, including for previously selected relay origins. Startup completes interrupted queue
+cleanup after restoring the broker. Replacement, expiry, exchange, disable and process exit each
+invalidate the outstanding offer. After a renderer reload, generate another QR to display it.
 
 ## 5. Phone operation catalog
 
@@ -368,7 +378,7 @@ Index resurfaced IDs once. Rust `permissions.pending` alone cannot enumerate OMP
 
 The desktop records the trusted ingress (`relay`) and device origin. Every relay-enrolled device and
 every command through this binding is ceiling-bound, including `owner` and `approver`. The desktop
-alone configures `remoteMaxPermissionMode`, default `ask`. Order is `ask < accept-edits < auto`. At
+alone configures `remoteMaxPermissionMode`, default `ask`. Order is `ask < accept-edits < auto`. Settings requires confirmation before a raise and applies changes to subsequent admissions immediately. At
 admission compute the lower of the session policy and the ceiling. Capture this maximum, device and
 origin with the turn/queue entry. At actual dispatch apply the lower of that captured maximum, the
 current session policy and the current desktop ceiling. Report the mode the OMP gate actually

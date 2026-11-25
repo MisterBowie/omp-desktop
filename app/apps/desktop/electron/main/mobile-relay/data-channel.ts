@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 import { ProtectedChannel, type NoiseKeyPair } from "@pi-desktop/mobile-relay";
 import type { DeviceTokenAuthenticator, RacpServer, ServerConnectionTransport } from "@pi-desktop/racp";
 import WebSocket, { type RawData } from "ws";
-import type { MobileDeviceStore } from "./storage";
+import { wireId } from "./storage";
+import type { MobileDeviceStore } from "./devices";
+
+function isMobileBearer(token: unknown): token is string {
+  if (typeof token !== "string") return false;
+  if (token.startsWith("ppt1.")) return wireId(token.slice(5), 24);
+  return token.startsWith("pdt1.") && wireId(token.slice(5), 32);
+}
 
 export function bytes(data: RawData): Buffer {
   return Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
@@ -23,14 +30,18 @@ export function attachDataSocket(socket: WebSocket, route: { relayUrl: string; s
       const auth = JSON.parse(text);
       if (!auth || Object.keys(auth).sort().join(",") !== "connectionId,relayUrl,serverId,token,type,v" ||
           auth.type !== "auth" || auth.v !== 1 || auth.relayUrl !== route.relayUrl || auth.serverId !== route.serverId ||
-          auth.connectionId !== route.connectionId || typeof auth.token !== "string" || !/^pdt1\.[\w-]{43}$/.test(auth.token)) throw Error();
+          auth.connectionId !== route.connectionId || !isMobileBearer(auth.token)) throw Error();
       const identity = await authenticator.authenticate({ authorization: "Bearer " + auth.token, urlHasToken: false, connectionId: randomUUID() });
       // Yield a socket turn so buffered frames coalesced with the preface cannot
       // race the auth_ok boundary, even with a synchronous credential store.
       await new Promise<void>(resolve => setImmediate(resolve));
       if (phase !== "authenticating") return;
-      if (identity?.kind !== "device" || !store.device(identity.device.deviceId)) throw Error();
-      identity.principal.relay = { enrollment: store.enrollment, deviceId: identity.device.deviceId };
+      if (!identity) throw Error();
+      if (identity.kind === "device") {
+        if (!store.device(identity.device.deviceId)) throw Error();
+        identity.principal.relay = { enrollment: store.enrollment, deviceId: identity.device.deviceId };
+      } else if (!await store.findPairing(identity.tokenHash)) throw Error();
+      if (phase !== "authenticating") return;
       const admitted = server.accept(identity, {
         send: text => channel.send(text), close,
         onMessage: handler => { onMessage = handler; }, onClose: handler => { onClose = handler; },

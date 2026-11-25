@@ -50,6 +50,7 @@ import { ProjectsPage } from "../../pages/ProjectsPage";
 import { useAppStore } from "../../stores/app-store";
 import { AgentInstructionsSection, UpdatesRow } from "./agent-sections";
 import { CloseBehaviorSection, DeveloperSection } from "./developer-sections";
+import { MobileRemoteSettings } from "./MobileRemoteSettings";
 import { ImportSection } from "./import-page";
 import { MemorySettingsPage } from "./MemorySettingsPage";
 import {
@@ -207,6 +208,7 @@ export function SettingsPage() {
       import: <IconDownload size={14} />,
       memory: <IconBookOpen size={14} />,
       projects: <IconArchive size={14} />,
+      mobileRemote: <IconGlobe size={14} />,
       remoteHosts: <IconGlobe size={14} />,
       about: <IconInfo size={14} />,
     };
@@ -524,6 +526,7 @@ export function SettingsPage() {
           {tab === "memory" && <MemorySettingsPage />}
           {tab === "projects" && <ProjectsPage />}
 
+          {tab === "mobileRemote" && <MobileRemoteSettings />}
           {tab === "remoteHosts" && !tabHidden && <RemoteHostsPage />}
 
           {tab === "about" && (

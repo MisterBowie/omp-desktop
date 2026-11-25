@@ -1,5 +1,6 @@
 import { createMobileRelayService } from "../mobile-relay/service";
-import { app, BrowserWindow, crashReporter, Menu, safeStorage } from "electron";
+import { registerMobileRemoteSettings } from "../mobile-relay/settings-ipc";
+import { app, BrowserWindow, crashReporter, ipcMain, Menu, safeStorage } from "electron";
 import { createScheduledRunner } from "../runtime/scheduled-runner";
 import {
   APP_NAME,
@@ -203,7 +204,13 @@ export function registerApplicationStartup(deps: StartupDependencies): void {
     const mobileRelay = createMobileRelayService({ dataDir, getHost, invoke: invokeIpc, storage: safeStorage,
       onPlanExpiry: event => sendToRenderer(IPC.event.plansChanged, event),
       report: () => logger.app("runtime", "warn", "mobile relay unavailable") });
-    app.once("before-quit", () => mobileRelay.close());
+    const removeMobileSettings = registerMobileRemoteSettings(ipcMain, getMainWindow, mobileRelay, (channel, error) => {
+      const { name, message } = error instanceof Error
+        ? error
+        : { name: "UnknownError", message: "Non-Error value thrown" };
+      logger.app("runtime", "warn", "mobile remote settings IPC failed", { data: { channel, name, message } });
+    });
+    app.once("before-quit", () => { removeMobileSettings(); mobileRelay.close(); });
     state.agentHostBridge = createAgentHostBridge({
       mobilePlans: mobileRelay.plans, relayAuthority: mobileRelay.authorize,
       invoke: invokeIpc,

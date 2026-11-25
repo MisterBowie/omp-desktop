@@ -249,10 +249,11 @@ scenario("gate-ceiling", async f => {
   const secondPhone = await connect(f, revoked);
   const withdrawn = await start(secondPhone, f, "withdrawn fixture");
   assert.equal(withdrawn.turn.status, "queued");
-  await f.store.revokeDevice(revoked.deviceId, new Date().toISOString());
   f.configure("ask");
   await p.client.close();
   await f.bind();
+  // Withdraw out of band after recovery to exercise the independent dispatch-time check.
+  await f.store.revokeDevice(revoked.deviceId, new Date().toISOString());
   const observer = await connect(f, await f.issue(["viewer"]));
   const snapshot = (await observer.call("session/attach", { sessionId: f.id })).snapshot;
   assert.deepEqual(snapshot.pendingApprovals.map(a => [a.id, a.turnId, a.expiresAt]), [[direct.id, direct.turnId, direct.expiresAt]]);

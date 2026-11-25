@@ -121,12 +121,12 @@
 | MR3a 通道与权限 | 见第 12 节 | E2E-MOBILE-protected-records、operation-allowlist、owner-settles-approvals、gate-ceiling、turn-control |
 | MR3b 手机数据 | 见第 13 节 | E2E-MOBILE-versioned-plan-decision、resume-and-resync；补齐 MR3a 五个场景中延至 MR3b 的子项 |
 | MR3c 配对与界面 | 见第 14 节 | E2E-MOBILE-pair-and-revoke；设置页组件测试 |
-| MR4a Android 骨架与通道 | Capacitor Android 工程；WebView 中运行同一份受保护 Noise 通道并在设备上复验已知答案；扫码配对；设备令牌存 Android Keystore 并要求生物识别；经本地中继连上桌面 | 设备或模拟器上配对、重连、被吊销 |
+| MR4a Android 骨架与通道 | Capacitor Android 工程；WebView 中运行同一份受保护 Noise 通道并在设备上复验已知答案；扫码配对；设备令牌存 Android Keystore 并要求生物识别；经本地中继连上桌面 | Android 真机上配对、重连、被吊销 |
 | MR4b Android 界面 | 会话列表、对话记录、工具与子智能体详情、审批卡、提问卡、计划卡、输入框（发送、引导、停止）、模型视图；复用渲染组件；前后台切换与重连 | E2E-MOBILE-session-on-device；桌面行为不变 |
 | MR4c Android 发布 | 发布签名、APK 构建与校验、GitHub Releases 分发说明 | 签名 APK 在真机安装验收 |
 | MR4i iOS | Capacitor iOS；需要 Apple 开发者账号 | 放到 Android 之后 |
 | MR5 推送网关 | APNs/FCM；推送不带内容 | 推送内容抽检 |
-| MR6 官方中继上线 | 前置：中继计量改为按块预扣并按安装分片，去掉每条消息一次同步落盘（MR2 复审发现）；镜像与依赖的分发方式。先上线香港/海外节点；大陆节点完成 ICP 备案和合规审查后再上线 | 吞吐基准达标；部署检查、监控、成本上限 |
+| MR6 官方中继上线 | 前置：中继计量改为按块预扣并按安装分片，去掉每条消息一次同步落盘（MR2 复审发现）；存储打开失败时在日志中记录原因（MR3c 复审发现）；镜像与依赖的分发方式。先上线香港/海外节点；大陆节点完成 ICP 备案和合规审查后再上线 | 吞吐基准达标；部署检查、监控、成本上限 |
 | MR7 扩展 | 按需加入更多手机功能；国内 Android 厂商推送；局域网直连 | 每批单独验收 |
 
 ## 8. 风险
@@ -258,7 +258,7 @@
 
 ## 15. 待用户决定
 
-1. Android：App 名称与包名（`applicationId`，与桌面应用标识分开）；发布签名密钥由谁保管、放在哪里（MR4c 前）。
-2. Android 测试设备：用真机（USB 调试）还是安装模拟器（MR4a 前）。
+1. Android 发布签名密钥由谁保管、放在哪里（MR4c 前）。App 名称与包名已于 2026-11-24 决定：OMP Remote，`net.misterbowie.ompremote`。
+2. ~~Android 测试设备~~：2026-11-24 决定用真机 USB 调试，不装模拟器。
 3. 大陆节点的备案主体和预算；官方中继的配额策略（免费额度、超出后怎么办），MR6 上线前确定。
 4. iOS：Apple 开发者账号与包标识（MR4i 前）。

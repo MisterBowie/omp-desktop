@@ -203,7 +203,8 @@ digests on the desktop and protect the phone credential with Keychain or a
 Keystore-backed key and biometric unlock. The installation credential belongs
 only to the desktop and the chosen relay. It grants routing capacity.
 
-Only local desktop controls list or revoke device grants. Revocation closes
+A QR-issued owner can control all existing and future OMP sessions on that desktop.
+Only its main settings frame can issue offers, change the ceiling or list and revoke device grants. Revocation closes
 every connection of that device, blocks further admissions and drops its
 queued work. Recheck before dispatch and keep other devices independent.
 Disabling access closes all routes and invalidates outstanding pairing codes.

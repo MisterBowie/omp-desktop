@@ -30,7 +30,8 @@ const { createOmpSessionBridge } = await main("runtime/omp-session");
 const { createOmpHostTurnLifecycle } = await main("runtime/omp-session-wiring");
 const { createOmpHostToolAdapter, createHostPlansEndpoints } = await main("runtime/omp-host-tools");
 const { createMobileRelayService } = await main("mobile-relay/service");
-const { MobileDeviceStore, RelayVault } = await main("mobile-relay/storage");
+const { MobileDeviceStore } = await main("mobile-relay/devices");
+const { RelayVault } = await main("mobile-relay/storage");
 
 const appRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 export async function until(fn, label, ms = 20000) {
@@ -58,7 +59,7 @@ export function testStorage() {
   };
 }
 
-export async function fixture({ limits } = {}) {
+export async function fixture({ limits, firstPair = false, now } = {}) {
   const resources = process.env.OMP_E2E_PACKAGED_RESOURCES ?? "/Applications/OMP Desktop.app/Contents/Resources";
   const gate = process.env.OMP_E2E_GATE;
   const tlsKey = process.env.OMP_E2E_TLS_KEY, cert = process.env.NODE_EXTRA_CA_CERTS;
@@ -74,7 +75,9 @@ export async function fixture({ limits } = {}) {
   mkdirSync(project); mkdirSync(dataDir);
   const sessionDir = ensureSessionStateDir(dataDir);
   const sockets = new Set();
+  let relayConnections = 0;
   const edge = tls.createServer({ key: readFileSync(tlsKey), cert: readFileSync(cert) }, external => {
+    relayConnections++;
     const inner = net.connect(port, "127.0.0.1");
     for (const [source, other] of [[external, inner], [inner, external]]) {
       sockets.add(source);
@@ -159,11 +162,11 @@ export async function fixture({ limits } = {}) {
     plans = buildPlanRuntime({ host, bridge, getBroker: () => broker });
     const bind = async () => {
       relay?.close();
-      relay = createMobileRelayService({ dataDir, getHost, invoke, storage, limits, onPlanExpiry: event => expiryEvents.push(event), report: () => errors.push("relay unavailable") });
+      relay = createMobileRelayService({ dataDir, getHost, invoke, storage, limits, now, onPlanExpiry: event => expiryEvents.push(event), report: () => errors.push("relay unavailable") });
       broker = createAgentHostBridge({ invoke, channels: IPC.invoke, getHost, isSessionBusy: sid => bridge.isBusy(sid), relayAuthority: relay.authorize, mobilePlans: relay.plans, log() {} });
       await broker.agentHost.start();
       await relay.start(broker.agentHost);
-      if (existsSync(join(dataDir, "mobile-relay.json"))) await until(() => relay.online, "registered desktop control");
+      if (relay.state().enabled) await until(() => relay.online, "registered desktop control");
     };
     const engineRouter = createEngineRouter({ sessionEngine: async sid => (await host.call("session.get", { id: sid })).session?.engine,
       status: engine => ({ engine, phase: "running", runtimeVersion: provenance.ompVersion, protocolVersion: 2 }) });
@@ -178,8 +181,16 @@ export async function fixture({ limits } = {}) {
       acquireSessionOperation: async () => () => {}, setNotificationViewingSessionId() {}, activeTurns: new Map() });
     await bind();
     assert.ok(!existsSync(join(dataDir, "mobile-relay")), "off by default");
-    configure();
-    await bind();
+    let code;
+    if (firstPair) {
+      await assert.rejects(relay.enable(relayUrl, false));
+      assert.equal(relayConnections, 0);
+      assert.equal(existsSync(join(dataDir, "mobile-relay")), false);
+      code = await relay.enable(relayUrl, true);
+    } else {
+      configure();
+      await bind();
+    }
     const vault = new RelayVault(dataDir, storage);
     const installation = vault.installation(relayUrl);
     assert.ok(installation, "relay enrollment");
@@ -196,7 +207,7 @@ export async function fixture({ limits } = {}) {
       phones.push(p);
       return p;
     }
-    return { id, dir, project, dataDir, host, bridge, bind, hooks, expiryEvents, broker: () => broker, relay: () => relay, vault, route, store, settings,
+    return { id, dir, project, dataDir, host, bridge, bind, code, hooks, expiryEvents, broker: () => broker, relay: () => relay, vault, route, store, settings,
       createSession, configure, issue, phone, invoke, raw, desktop, terminal, provider, errors, close };
   } catch (error) { await close(); throw error; }
 }

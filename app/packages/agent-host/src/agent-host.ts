@@ -628,6 +628,23 @@ export class AgentHost {
     return this.cancelQueued(state, turn);
   }
 
+  /** The desktop has already invalidated this grant. Wait behind in-flight
+   * admissions so a pending durable append cannot escape the revocation. */
+  async cancelRelayQueue(origin: RelayOrigin): Promise<void> {
+    const sessions = new Set(this.admissions.keys());
+    for (const row of this.queue.restoredEntries()) {
+      if (row.relay?.enrollment === origin.enrollment && row.relay.deviceId === origin.deviceId) sessions.add(row.sessionId);
+    }
+    await Promise.all([...sessions].map(id => this.withAdmission(id, async () => {
+      for (const row of this.queue.list(id)) {
+        if (row.relay?.enrollment === origin.enrollment && row.relay.deviceId === origin.deviceId) {
+          const state = this.state(id);
+          await this.cancelQueued(state, this.ensureTurn(state, row.id));
+        }
+      }
+    })));
+  }
+
   /** Remove a collaboration delivery from both the live and durable queue. */
   async cancelSessionMessage(principal: Principal, sessionId: string, messageId: string): Promise<boolean> {
     this.requireRole(principal, "turn/cancel");

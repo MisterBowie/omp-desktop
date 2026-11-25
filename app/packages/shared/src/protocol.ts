@@ -58,6 +58,12 @@ export type WindowControlAction = (typeof WINDOW_CONTROL_ACTIONS)[number];
 
 export const IPC = {
   invoke: {
+    mobileRemoteState: "omp-desktop/mobileRemote/state",
+    mobileRemoteEnable: "omp-desktop/mobileRemote/enable",
+    mobileRemoteDisable: "omp-desktop/mobileRemote/disable",
+    mobileRemoteOffer: "omp-desktop/mobileRemote/offer",
+    mobileRemoteRevoke: "omp-desktop/mobileRemote/revoke",
+    mobileRemoteCeiling: "omp-desktop/mobileRemote/ceiling",
     appGetVersion: "pi-desktop/app/getVersion",
     appOpenFeedback: "pi-desktop/app/openFeedback",
     appHealth: "pi-desktop/app/health",

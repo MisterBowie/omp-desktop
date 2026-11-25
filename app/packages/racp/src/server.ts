@@ -212,7 +212,7 @@ export class RacpServer {
    * `RATE_LIMITED`).
    */
   accept(auth: ConnectionAuth, transport: ServerConnectionTransport): RacpConnection | null {
-    if (this.options.mobile && (auth.kind !== "device" || !this.options.mobile.grant(auth.principal))) {
+    if (this.options.mobile && auth.kind === "device" && !this.options.mobile.grant(auth.principal)) {
       transport.close(4001, "authentication failed");
       return null;
     }
@@ -255,6 +255,16 @@ export class RacpServer {
       kind: auth.kind,
     });
     return connection;
+  }
+
+  disconnectDevice(deviceId: string): void {
+    for (const connection of this.connections.values()) {
+      if (connection.auth.kind === "device" && connection.auth.device.deviceId === deviceId) {
+        connection.close(4001, "authentication failed");
+        this.release(connection);
+      }
+    }
+    this.mobileOps?.events.forgetDevice(deviceId);
   }
 
   /** Stop accepting and close every connection; running turns are untouched. */
@@ -313,6 +323,7 @@ export class RacpServer {
     try {
       const result = await this.dispatch(connection, message.method, message.params, traceId);
       connection.send({ jsonrpc: "2.0", id: message.id, result });
+      if (this.isMobile && message.method === "connection/pair") connection.close(1000, "paired");
       if (this.isMobile && message.method === "connection/initialize") connection.phase = "awaiting-notification";
     } catch (error) {
       if (!(error instanceof RacpError)) {
@@ -332,6 +343,17 @@ export class RacpServer {
     }
     const mobile = this.options.mobile;
     let session: string | undefined;
+    if (mobile && connection.auth.kind === "pairing") {
+      if (method !== "connection/pair") throw new RacpError("FORBIDDEN", "only pairing is available");
+      const label = (params as { deviceLabel?: unknown } | null)?.deviceLabel;
+      if (!params || Object.keys(params).length !== 1 || typeof label !== "string" || !label.trim() ||
+          [...label].length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(label)) {
+        throw new RacpError("INVALID_ARGUMENT", "invalid device label");
+      }
+      const paired = mobile.exchange(connection.auth.tokenHash, label.trim());
+      if (!paired) throw new RacpError("PAIRING_FAILED", "offer unavailable");
+      return paired;
+    }
     if (mobile) {
       if (params != null && (typeof params !== "object" || Array.isArray(params))) {
         throw new RacpError("INVALID_ARGUMENT", "mobile operation parameters must be an object");
@@ -383,6 +405,8 @@ export class RacpServer {
     const fallback = () => handler!(context, input);
     if (!mobile || !this.mobileOps) return fallback();
     const verify = () => checkScope(mobile, connection.principal, operation, session);
+    verify();
+    if (connection.isClosed) throw new RacpError("HOST_DISCONNECTED", "connection closed");
     const result = await this.mobileOps.perform(context, method, input, session, verify, fallback);
     verify();
     if (Buffer.byteLength(JSON.stringify(result)) > (connection.receiveLimit ?? this.limits.maxFrameBytes) - 128) throw new RacpError("PAYLOAD_TOO_LARGE", "response exceeds negotiated limit");
@@ -405,7 +429,7 @@ export class RacpServer {
     }
     // A pairing connection may only pair; everything else needs the device's roles.
     if (this.isMobile) {
-      requireMobileGrant(this.options.mobile!, connection.principal);
+      if (connection.auth.kind === "device") requireMobileGrant(this.options.mobile!, connection.principal);
       if (params.protocolVersion !== RACP_PROTOCOL_VERSION) throw new RacpError("PROTOCOL_MISMATCH", "unsupported mobile protocol version");
       connection.receiveLimit = Math.min(params.maxReceiveBytes ?? this.limits.maxFrameBytes, this.limits.maxFrameBytes);
     }
@@ -415,9 +439,12 @@ export class RacpServer {
       server: { name: this.options.serverName ?? "pi-host", version: this.options.serverVersion, hostId: this.options.hostId },
       connectionId: connection.id,
       principal: { subject: connection.principal.subject, roles: [...connection.principal.roles] },
-      capabilities: this.capabilities,
+      capabilities: this.isMobile && connection.auth.kind === "pairing"
+        ? { ...this.capabilities, eventReplay: false, snapshot: false, approvals: false, inputRequests: false,
+          turnQueue: false, hostEvents: false, history: false }
+        : this.capabilities,
       limits: this.limits,
-      policy: this.options.mobile ? { remoteMaxPermissionMode: this.options.mobile.ceiling(), applyCeilingToPairedDevices: true, approvalLifetimeMs: 120_000 } : this.policy,
+      policy: this.options.mobile ? { remoteMaxPermissionMode: connection.auth.kind === "pairing" ? "ask" : this.options.mobile.ceiling(), applyCeilingToPairedDevices: true, approvalLifetimeMs: 120_000 } : this.policy,
     };
   }
 }

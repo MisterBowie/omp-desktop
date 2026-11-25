@@ -5,7 +5,7 @@ import WebSocket from "ws";
 import { MAX_WIRE_BYTES, ProtectedChannel } from "@pi-desktop/mobile-relay";
 import { RacpClient } from "@pi-desktop/racp";
 
-export async function openPhone({ relayUrl, serverId, desktopKey, token, binary = true, intercept, preface, maxReceiveBytes }) {
+export async function openPhone({ relayUrl, serverId, desktopKey, token, binary = true, intercept, preface, onRpc, maxReceiveBytes }) {
   const connectionId = randomBytes(16).toString("base64url");
   const url = new URL(relayUrl);
   url.search = new URLSearchParams({ v: "2", role: "client", serverId, connectionId }).toString();
@@ -29,7 +29,7 @@ export async function openPhone({ relayUrl, serverId, desktopKey, token, binary 
       channel.send(JSON.stringify({ type: "auth", v: 1, relayUrl, serverId, connectionId, token, ...preface }));
     },
     record(text) {
-      if (accepted) { messages?.(text); return; }
+      if (accepted) { onRpc?.(text); messages?.(text); return; }
       assert.deepEqual(JSON.parse(text), { type: "auth_ok", v: 1 });
       accepted = true;
       auth.resolve();

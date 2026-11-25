@@ -127,13 +127,15 @@ export class TurnQueue {
   }
 
   async remove(sessionId: string, id: string): Promise<QueuedTurnRecord | undefined> {
+    if (!this.bySession.get(sessionId)?.some(record => record.id === id)) return undefined;
+    // A failed durable removal must remain visible for a retried revocation.
+    await this.store.remove(id);
     const queue = this.bySession.get(sessionId);
     if (!queue) return undefined;
     const index = queue.findIndex((record) => record.id === id);
     if (index === -1) return undefined;
     const [record] = queue.splice(index, 1);
     if (queue.length === 0) this.bySession.delete(sessionId);
-    await this.store.remove(id);
     return record;
   }
 

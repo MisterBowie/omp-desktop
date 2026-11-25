@@ -2,6 +2,7 @@ export * from "./jsonrpc.js";
 export * from "./auth.js";
 export * from "./host-operations.js";
 export * from "./server.js";
+export { includesMobileSession } from "./mobile-profile.js";
 export type { MobileBinding, MobileConfig } from "./mobile-profile.js";
 export * from "./client.js";
 export * from "./mobile-recovery.js";

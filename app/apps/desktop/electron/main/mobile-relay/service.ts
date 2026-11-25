@@ -2,13 +2,14 @@ import { watchFile, unwatchFile } from "node:fs";
 import { join } from "node:path";
 import { RacpError, type AgentHost, type RelayAuthority, type RelayOrigin } from "@pi-desktop/agent-host";
 import { toSessionSummary, type HostRpc, type HostSessionRecord } from "@pi-desktop/host-runtime";
-import { RacpServer } from "@pi-desktop/racp";
+import { includesMobileSession, RacpServer } from "@pi-desktop/racp";
 import { createMobileTranscripts, type DesktopInvoke } from "./transcripts";
 import { MobilePlans } from "./plans";
 import { createMobileModels } from "./models";
-import { IPC, type PlanProposal, rolesAllowOperation } from "@pi-desktop/shared";
+import { IPC, isGlobalPermissionMode, isMobileRelayUrl, type MobileRemoteState, type PlanProposal, rolesAllowOperation } from "@pi-desktop/shared";
 import { DesktopRelayConnection, type RelayIo } from "./connection";
-import { readRelaySettings, RelayVault, MobileDeviceStore, type SecretStorage } from "./storage";
+import { listMobileDevices, MobileDeviceStore, revokeMobileDevice } from "./devices";
+import { readRelaySettings, relayPreferences, writeJson, RelayVault, type SecretStorage } from "./storage";
 
 type SessionRow = HostSessionRecord & { engine?: string };
 const unavailable = async (): Promise<never> => { throw new RacpError("CAPABILITY_UNAVAILABLE", "mobile feature unavailable"); };
@@ -16,6 +17,7 @@ const unavailable = async (): Promise<never> => { throw new RacpError("CAPABILIT
 export function createMobileRelayService(options: {
   limits?: Pick<import("@pi-desktop/shared").RacpLimits, "replayWindowEvents">;
   dataDir: string; invoke: DesktopInvoke; getHost(): HostRpc | null; storage: SecretStorage; io?: RelayIo;
+  now?: () => number;
   report(): void;
   onPlanExpiry?: ConstructorParameters<typeof MobilePlans>[3];
 }) {
@@ -23,6 +25,7 @@ export function createMobileRelayService(options: {
   let store: MobileDeviceStore | undefined;
   let activeUrl: string | undefined;
   let closed = false;
+  let owner: AgentHost | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   const settingsPath = join(options.dataDir, "mobile-relay.json");
   const settings = () => readRelaySettings(options.dataDir);
@@ -42,7 +45,7 @@ export function createMobileRelayService(options: {
   const authorize: RelayAuthority = async (origin, sessionId) => {
     if (!(await visible(sessionId))) throw new RacpError("FORBIDDEN", "session is unavailable");
     const device = grant(origin);
-    if (!device?.sessionIds.includes(sessionId) || !rolesAllowOperation(device.roles, "turn/start")) throw new RacpError("FORBIDDEN", "mobile turn grant unavailable");
+    if (!device || !includesMobileSession(device, sessionId) || !rolesAllowOperation(device.roles, "turn/start")) throw new RacpError("FORBIDDEN", "mobile turn grant unavailable");
     return settings()!.remoteMaxPermissionMode;
   };
 
@@ -58,7 +61,7 @@ export function createMobileRelayService(options: {
         if (persisted.enrollment === bound.origin.enrollment) device = persisted.device(bound.origin.deviceId);
       }
     }
-    if (!device?.sessionIds.includes(sessionId) || !rolesAllowOperation(device.roles, bound.role === "approver" ? "approval/respond" : "turn/start")) {
+    if (!device || !includesMobileSession(device, sessionId) || !rolesAllowOperation(device.roles, bound.role === "approver" ? "approval/respond" : "turn/start")) {
       throw new RacpError("FORBIDDEN", "plan device grant unavailable");
     }
     return settings()!.remoteMaxPermissionMode;
@@ -79,13 +82,15 @@ export function createMobileRelayService(options: {
     if (!config) return;
     activeUrl = config.relayUrl;
     const url = activeUrl;
+    let next: DesktopRelayConnection | undefined;
     try {
-      const next = new DesktopRelayConnection({
-        dataDir: options.dataDir, relayUrl: url, io: options.io, vault: new RelayVault(options.dataDir, options.storage),
+      next = new DesktopRelayConnection({
+        dataDir: options.dataDir, relayUrl: url, io: options.io, now: options.now, vault: new RelayVault(options.dataDir, options.storage),
         server(devices, authenticator) {
           store = devices;
           return new RacpServer({ agentHost, authenticator, limits: options.limits, hostId: devices.enrollment, serverVersion: "1", serverName: "omp-desktop",
-            mobile: { grant: p => grant(p.relay), sessionAvailable: visible, ceiling: () => settings()?.remoteMaxPermissionMode ?? "ask",
+            mobile: { exchange: (hash, label) => store === devices && settings()?.relayUrl === url ? devices.exchange(hash, label) : null,
+              grant: p => grant(p.relay), sessionAvailable: visible, ceiling: () => settings()?.remoteMaxPermissionMode ?? "ask",
               ...transcripts, ...createMobileModels(options.invoke, host, agentHost),
               planOwner: id => plans.owner(id),
               pending: (id, _origin, budget, cursor, metadata) => plans.page(id, settings()?.remoteMaxPermissionMode ?? "ask", budget, cursor, metadata),
@@ -112,17 +117,58 @@ export function createMobileRelayService(options: {
       connection = next;
       await next.start();
     } catch {
-      if (activeUrl !== url || closed) return;
+      if (connection !== next || activeUrl !== url || closed) return;
       disconnect();
       options.report();
       retry = setTimeout(() => void refresh(agentHost), 30_000 + Math.random() * 10_000);
     }
   }
+  const preferences = () => relayPreferences(options.dataDir);
+  function offer() {
+    if (!store || !connection?.online || settings()?.relayUrl !== activeUrl) throw Error("relay offline");
+    return store.offer();
+  }
   return {
-    authorize, plans,
+    authorize, plans, offer,
+    state(): MobileRemoteState {
+      return { ...preferences(), online: connection?.online === true, offerId: store?.offerId, devices: listMobileDevices(options.dataDir) };
+    },
+    async enable(relayUrl: string, consent: boolean) {
+      if (consent !== true || !isMobileRelayUrl(relayUrl)) throw Error("relay consent required");
+      const previous = preferences();
+      if (closed || !owner || previous.enabled) throw Error("relay unavailable");
+      writeJson(settingsPath, { ...previous, enabled: true, relayUrl });
+      const started = refresh(owner);
+      const pending = connection;
+      await started;
+      if (!pending || connection !== pending) throw Error("relay enrollment unavailable");
+      await pending.waitForRegistration();
+      if (connection !== pending) throw Error("relay changed");
+      return offer();
+    },
+    disable() {
+      writeJson(settingsPath, { ...preferences(), enabled: false });
+      disconnect();
+    },
+    setCeiling(mode: unknown) {
+      if (!isGlobalPermissionMode(mode)) throw Error("invalid permission ceiling");
+      writeJson(settingsPath, { ...preferences(), remoteMaxPermissionMode: mode });
+    },
+    async revoke(enrollment: string, deviceId: string) {
+      if (!revokeMobileDevice(options.dataDir, enrollment, deviceId, new Date().toISOString())) throw Error("unknown device");
+      if (enrollment === store?.enrollment) connection?.disconnectDevice(deviceId);
+      await owner?.cancelRelayQueue({ enrollment, deviceId });
+    },
     get online() { return connection?.online === true; },
-    start(agentHost: AgentHost) {
+    async start(agentHost: AgentHost) {
+      if (closed) return;
+      owner = agentHost;
       plans.agentHost = agentHost;
+      // Finish interrupted revocations after the broker restores its durable queue.
+      for (const device of listMobileDevices(options.dataDir)) {
+        if (device.revokedAt) await agentHost.cancelRelayQueue({ enrollment: device.enrollment, deviceId: device.deviceId });
+      }
+      if (closed) return;
       watchFile(settingsPath, { persistent: false, interval: 1000 }, () => void refresh(agentHost));
       return refresh(agentHost);
     },

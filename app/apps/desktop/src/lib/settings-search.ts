@@ -17,6 +17,7 @@ export type SettingsTabId =
   | "import"
   | "memory"
   | "projects"
+  | "mobileRemote"
   | "remoteHosts"
   | "about";
 
@@ -238,6 +239,13 @@ export const SETTINGS_NAV: SettingsNavEntry[] = [
       "project.restore",
       "project.delete",
     ],
+  },
+  {
+    id: "mobileRemote",
+    labelKey: "mobileRemote.title",
+    titleKey: "mobileRemote.title",
+    group: "system",
+    keywordKeys: ["mobileRemote.pair", "mobileRemote.devices", "mobileRemote.ceiling", "mobileRemote.relay"],
   },
   {
     id: "remoteHosts",

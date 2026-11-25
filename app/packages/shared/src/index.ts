@@ -73,3 +73,4 @@ export * from "./native-web-search.js";
 
 export * from "./types/worktree.js";
 export * from "./omp-memory.js";
+export * from "./mobile-remote.js";

@@ -1,8 +1,11 @@
+import { once, EventEmitter } from "node:events";
+import { isMobileRelayUrl } from "@pi-desktop/shared";
 import { MAX_WIRE_BYTES, type NoiseKeyPair } from "@pi-desktop/mobile-relay";
 import { DeviceTokenAuthenticator, type RacpServer } from "@pi-desktop/racp";
 import WebSocket from "ws";
 import { attachDataSocket, bytes } from "./data-channel";
-import { MobileDeviceStore, RelayVault, wireId, type Installation } from "./storage";
+import { MobileDeviceStore } from "./devices";
+import { RelayVault, wireId, type Installation } from "./storage";
 
 export const RELAY_PROTOCOL = "omp-relay.v1";
 
@@ -23,11 +26,20 @@ type ConnectionOptions = {
     dataDir: string; relayUrl: string; vault: RelayVault;
     server(devices: MobileDeviceStore, auth: DeviceTokenAuthenticator): RacpServer;
     io?: RelayIo;
+    now?: () => number;
 };
 
 export class DesktopRelayConnection {
   private control?: WebSocket;
   private registered = false;
+  private readonly lifecycle = new AbortController();
+  private readonly events = new EventEmitter();
+  async waitForRegistration() {
+    if (!this.online) await once(this.events, "registered", {
+      signal: AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(10_000)]),
+    });
+  }
+  disconnectDevice(id: string) { this.server?.disconnectDevice(id); }
   get online(): boolean { return this.registered && !this.stopped; }
   private readonly data = new Map<string, WebSocket>();
   private retry?: ReturnType<typeof setTimeout>;
@@ -44,8 +56,7 @@ export class DesktopRelayConnection {
 
   constructor(options: ConnectionOptions) {
     this.options = options;
-    const url = new URL(options.relayUrl);
-    if (url.protocol !== "wss:" || options.relayUrl !== "wss://" + url.host + "/ws") throw Error("invalid relay URL");
+    if (!isMobileRelayUrl(options.relayUrl)) throw Error("invalid relay URL");
     this.key = options.vault.desktopKey();
   }
 
@@ -55,7 +66,7 @@ export class DesktopRelayConnection {
     url.pathname = path;
     const response = await (this.options.io ?? tlsIo).post(url, { method: "POST", redirect: "error",
       headers: { "content-type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
-      signal: AbortSignal.timeout(10_000), body: "{}" });
+      signal: AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(10_000)]), body: "{}" });
     if (response.status !== expected || response.headers.get("cache-control") !== "no-store") throw Error("relay enrollment refused");
     // The relay is an untrusted operator. Bound the body before JSON allocation.
     const reader = response.body?.getReader();
@@ -80,13 +91,14 @@ export class DesktopRelayConnection {
     if (!installation) {
       const issued = await this.post("/v1/installations", 201);
       if (!wireId(issued.serverId) || !wireId(issued.installationId) || !wireId(issued.installationToken, 32)) throw Error("invalid enrollment");
+      if (this.stopped) return;
       installation = { serverId: issued.serverId, installationId: issued.installationId, installationToken: issued.installationToken };
       vault.saveInstallation(relayUrl, installation);
     }
     if (this.stopped) return;
     this.installation = installation;
-    this.devices = new MobileDeviceStore(dataDir, relayUrl, installation.serverId, this.key.publicKey);
-    this.authenticator = new DeviceTokenAuthenticator(this.devices);
+    this.devices = new MobileDeviceStore(dataDir, relayUrl, installation.serverId, this.key.publicKey, this.options.now);
+    this.authenticator = new DeviceTokenAuthenticator(this.devices, this.options.now);
     this.server = this.options.server(this.devices, this.authenticator);
     this.openControl();
   }
@@ -127,6 +139,7 @@ export class DesktopRelayConnection {
           for (const [id, data] of this.data) if (!ids.has(id)) data.terminate();
           for (const id of ids) this.openData(id);
           this.registered = true;
+          this.events.emit("registered");
           this.delay = 500;
         } else if (msg.type === "connected" && wireId(msg.connectionId)) this.openData(msg.connectionId);
         else if (msg.type === "disconnected" && wireId(msg.connectionId)) this.data.get(msg.connectionId)?.terminate();
@@ -161,6 +174,8 @@ export class DesktopRelayConnection {
 
   close(): void {
     this.stopped = true;
+    this.devices?.invalidateOffer();
+    this.lifecycle.abort();
     clearTimeout(this.retry);
     this.control?.terminate();
     for (const data of this.data.values()) data.terminate();
