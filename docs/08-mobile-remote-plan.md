@@ -241,7 +241,7 @@
 
 2026-11-24 完成并复审，结果见 [MR3b 证据](validation/Mobile-remote-MR3b-20261124.md)（提交 `95521103`）。已知限制：固定版本的 OMP 无法在回合运行中收窄权限，手机向比上限宽的回合追加引导会被拒绝。
 
-## 14. MR3c 执行说明（交给 Codex）
+## 14. MR3c 执行说明（已完成）
 
 分支 `codex/mobile-remote-mr3c`，worktree `.worktrees/mobile-remote-mr3c`，基于 MR3b。按第 23 号规范第 3、4 节完成桌面侧的配对与管理界面，让手机端（MR4）有完整的配对入口。界面放在 `src/features/settings` 下独立的模块里，不往 `app-store.ts` 等大模块堆逻辑；主进程逻辑继续放在 `electron/main/mobile-relay/`。
 
@@ -256,7 +256,76 @@
 
 验证：单元与组件测试；`E2E-MOBILE-pair-and-revoke`（命令行手机解析配对链接，经本地中继兑换、重连、被吊销）；跨进程风险需要时再做 Electron E2E；相关包测试与桌面回归不退步。结果写入 `docs/validation/Mobile-remote-MR3c-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
 
-## 15. 待用户决定
+2026-11-25 完成并复审，结果见 [MR3c 证据](validation/Mobile-remote-MR3c-20261124.md)（提交 `61f5be7a`）。复审修复一项：设置 IPC 出错时未记录日志。中继存储不可用时日志不写原因，列入 MR6 前置条件。
+
+## 15. MR4a 执行说明（交给 Codex）
+
+分支 `codex/mobile-remote-mr4a`，worktree `.worktrees/mobile-remote-mr4a`，基于 MR3c（`61f5be7a`）。本阶段建立 Android App 工程，在真机上完成第 23 号规范第 2–4 节的手机侧：受保护通道、扫码配对、凭证保护、重连和被吊销。会话界面属 MR4b，签名 APK 与发布属 MR4c。
+
+2026-11-27 核对的事实：
+
+- **Capacitor。** npm 最新为 8.6.3。`@capacitor/android` 默认 compileSdk 36、minSdk 24，要求 Java 21 和 AGP 8.13.0。WebView 申请 `getUserMedia` 摄像头时，Capacitor 将其转为 Android `CAMERA` 权限。
+- **本机工具链。** Android SDK 有 platform 34/35、build-tools 34/35、cmdline-tools 和 platform-tools。JDK 只有 17（JBR）、15 和 8。
+- **官方源可访问。** services.gradle.org、dl.google.com、maven.google.com、repo.maven.apache.org、Adoptium 和 npm 均可直连。
+- **浏览器兼容性。** `@pi-desktop/racp` 的 `RacpClient` 依赖 Node 包 `@pi-desktop/agent-host`。`@pi-desktop/mobile-relay` 只依赖 `@noble/*` 2.4.0。
+
+1. **工具链**（2026-11-27 用户决定）：
+   - JDK 21 用 Adoptium 官方的 Temurin，解压到 `~/.cache/omp-desktop/jdk-21`，只在构建脚本中设置 `JAVA_HOME`。不改用户默认的 `java`，不写 shell 配置，不装进 `~/Library/Java` 或 `/Library/Java`。
+   - SDK 36 平台和对应的 build-tools 用现有 `sdkmanager` 装进 `~/Library/Android/sdk`。
+   - Gradle 使用 wrapper，`gradle-wrapper.properties` 写入 `distributionSha256Sum`，`gradle-wrapper.jar` 与 Gradle 官方公布的校验和比对。
+   - 下载只来自上述官方源，并校验哈希。需要其他来源或镜像时停下说明。
+2. **工程与依赖**：
+   - 工程放在 `app/apps/mobile`（包名 `@pi-desktop/mobile`），沿用桌面渲染层的 React + Vite，Capacitor Android 工程在其下的 `android/`。
+   - App 名 OMP Remote，`applicationId` 为 `net.misterbowie.ompremote`。
+   - 新依赖精确锁定版本，取满足仓库发布时间门槛的最新补丁，说明理由并核对完整性哈希。
+   - 普通的 `pnpm build` 和 `pnpm test` 不依赖 Android SDK 或 JDK，Gradle 只经显式脚本运行。同步更新仓库结构规范。
+   - minSdk 按凭证保护方案选定。若只需 API 30 起的 `setUserAuthenticationParameters` 就能简化实现，可定为 30，在证据中说明影响。必须覆盖用户的手机。
+3. **WebView 中的通道**：
+   - 手机复用 `packages/mobile-relay` 的同一份字节实现。
+   - 手机侧客户端（连接中继、Noise 发起方、auth 前言、RACP JSON-RPC）提取为可在浏览器运行的共享模块，用 Node 单测覆盖。不要复制测试用的 `phone.mjs`。
+   - WebView 包内不得出现 Node 内置模块或 `agent-host`。需要让 RACP 客户端在浏览器中可用时，只做最小重构，例如把错误类型移到浏览器安全的位置。现有测试不退步，并用构建元数据核对包内容。
+   - 在真机 WebView 上逐字节复验规范第 2 节的固定向量和 OMP 已知答案，包括无效标签、重放和截断等拒绝路径。结果必须与 Node 相同。
+4. **扫码与解析**：
+   - 扫码器随包分发，在设备上本地解码，不依赖 Google Play 服务或网络，因为国内很多手机没有 GMS。摄像头只在扫码页打开，画面不保存、不上传。
+   - 按规范第 3 节严格解析 `omp-desktop://pair#offer=`。拒绝未知版本、重复或缺失的字段、非规范编码、低阶公钥、非 `protected` 模式和过期的码。
+   - 不导航 WebView、不发 HTTP、不写日志，兑换后不保留配对码。
+   - 兑换前显示中继来源和桌面公钥的 SHA-256 指纹，用户确认后再兑换。
+   - 设备名称沿用桌面的限制：非空、不超过 80 个码点、不含控制字符。
+5. **凭证保护**：
+   - `pdt1.` 设备令牌用 Android Keystore 中的 AES-GCM 密钥加密保存。该密钥每次使用都要求生物识别（BiometricPrompt 配合 CryptoObject）。
+   - 令牌不进 Web 存储（localStorage、IndexedDB、Cache、Cookie）、日志、崩溃报告和备份。设 `allowBackup=false`，并排除数据提取。
+   - 优先在仓库内写一个最小的 Capacitor 原生插件（Kotlin，`androidx.biometric`），不引入功能更宽的第三方插件。确需第三方时说明理由。
+   - 配对记录固定中继地址、路由 S 和桌面公钥。
+   - 生物识别失败、取消，或密钥失效（如新增指纹）时，回到需要重新解锁或重新配对的状态，不降级为明文。
+6. **生命周期**：App 进入后台或锁屏时，关闭已认证的通道。回到前台先经生物识别解锁，再用固定的桌面和设备令牌重连。被吊销（认证失败）后清除本机凭证，回到配对页。
+7. **界面范围**：只做配对、确认指纹、解锁、连接状态，以及一个只读的会话数量或列表，用来证明通道可用。文案走 `packages/i18n`，覆盖八种语言。正式会话界面属 MR4b。
+8. **测试用 TLS**：
+   - 手机经 `adb reverse` 访问 Mac 回环上的测试中继。
+   - 测试 CA 每轮新建，私钥只留在 Mac 的临时目录。
+   - CA 证书只进入 debug 构建的网络安全配置（debug-overrides 或 debug 源集），不提交到 Git，不进入 release 构建。在证据中核对 release 的合并清单不含它。
+   - 不要求在手机上安装用户 CA。
+9. **用户在场**：
+   - 扫码和按指纹需要用户亲自操作。先完成自动化部分：安装、启动、日志、经 WebView 调试协议读取向量结果和 Web 存储、模拟前后台。之后经提问请用户扫码、按指纹，每次只提一个明确的动作。
+   - 手机未连接时停下说明。
+   - 除调试版 App 外，不在手机上留下任何改动。验收后卸载调试版，或说明保留的原因。
+
+验证：
+
+- `apps/mobile` 单元测试，覆盖解析、通道和客户端。
+- `E2E-MOBILE-pair-on-device` 的 Android 真机部分：
+  - WebView 中的向量与 Node 逐字节一致；
+  - 扫码配对成功；
+  - 用合成标记检查 Web 存储和 logcat；
+  - 锁屏后通道关闭；
+  - 回到前台、解锁后重新连上；
+  - 桌面吊销后回到配对页。
+- 桌面侧用 MR3c 的隔离夹具，包括真实 OMP、本地脚本化模型和新建的 `omp-relay:mr2-dev` 容器。配对码只显示在本机临时页面，用后删除。
+- 记录手机型号、Android 版本、各工具版本和下载校验结果。
+- 相关包测试与桌面回归不退步。不调用付费模型。
+
+结果写入 `docs/validation/Mobile-remote-MR4a-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
+
+## 16. 待用户决定
 
 1. Android 发布签名密钥由谁保管、放在哪里（MR4c 前）。App 名称与包名已于 2026-11-24 决定：OMP Remote，`net.misterbowie.ompremote`。
 2. ~~Android 测试设备~~：2026-11-24 决定用真机 USB 调试，不装模拟器。

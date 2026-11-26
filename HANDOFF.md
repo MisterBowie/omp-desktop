@@ -31,12 +31,17 @@ R17–R22 与 0.1.7 版本面（`codex/release-017`）已随 0.1.7 发布并入 
 - R27 `codex/upstream-p1-port`（`.worktrees/upstream-p1-port`）：用户 2026-11-14 要求对比 PI-Desktop 上游并直接完成推荐项。已移植 22 个提交并验证（[证据](docs/validation/Upstream-PI-Desktop-port-20261116.md)），用户 2026-11-16 决定并入，已快进并入本地 `main`（未推送）。未移植 7 项：最近使用的模型、更新提示可关闭、无密钥自定义端点需要用户决定；公式按 TeX 复制、`path:line` 跳行需单独任务；两项芯片换行在本仓库不适用。
 - R28 `codex/file-line-jump`（`.worktrees/file-line-jump`）：用户 2026-11-16 要求补上 R27 未移植的 `path:line` 跳到指定行。已实现并验证（[证据](docs/validation/File-ref-line-jump-20261116.md)），用户 2026-11-16 决定并入并推送，已快进并入 `main` 并推送（`1907fc0b`）。
 - R29 `codex/update-dismiss`（`.worktrees/update-dismiss`）：用户 2026-11-16 选择先做 R27 列出的“更新提示可关闭”。已实现并验证（[证据](docs/validation/Update-dismiss-20261117.md)），未并入 `main`。与上游的差异：显式检查更新会清除关闭记录（本仓库设置页没有下载按钮）；macOS 上已交给 Squirrel 的更新无法撤回。
-- R30 手机远程控制采用方案 A，ADR 0334 于 2026-11-22 改为 Accepted。各阶段分支依次叠加，均已复审提交、未推送：规划（`9569d1c9`）、MR0（`68cfa932`）、MR1（`ce9361ca`）、MR2 中继（`85a5dde9`，本地镜像 `omp-relay:mr2-dev`）、MR3a 通道与权限（`4ee822cc`）、MR3b 手机数据与断线恢复 `codex/mobile-remote-mr3b`（`95521103`，E2E 11/11）。MR2 复审发现计量路径吞吐受限，列为 MR6 前置条件。MR3c 在 `codex/mobile-remote-mr3c`（`.worktrees/mobile-remote-mr3c`）完成桌面设置、一次性二维码兑换、设备重连与吊销、权限上限及八语界面。11 月 25 日全新 Docker 卷上的手机 E2E 12/12，六包 1750/1750，桌面 20 文件 210/210。规划方复审通过并提交。下一轮 MR4a 在 Android 真机（USB 调试）上接入本次配对链路，App 名 OMP Remote，包名 `net.misterbowie.ompremote`。[规划](docs/08-mobile-remote-plan.md) · [ADR 0334](app/docs/adr/0334-mobile-remote-through-blind-relay.md) · [MR3a 证据](docs/validation/Mobile-remote-MR3a-20261123.md) · [MR3b 证据](docs/validation/Mobile-remote-MR3b-20261124.md) · [MR3c 证据](docs/validation/Mobile-remote-MR3c-20261124.md)
+- R30 手机远程控制采用方案 A，ADR 0334 于 2026-11-22 改为 Accepted。各阶段分支依次叠加，均已复审提交、未推送：规划（`9569d1c9`）、MR0（`68cfa932`）、MR1（`ce9361ca`）、MR2 中继（`85a5dde9`，本地镜像 `omp-relay:mr2-dev`）、MR3a 通道与权限（`4ee822cc`）、MR3b 手机数据与断线恢复 `codex/mobile-remote-mr3b`（`95521103`，E2E 11/11）。MR2 复审发现计量路径吞吐受限，列为 MR6 前置条件。MR3c 在 `codex/mobile-remote-mr3c`（`.worktrees/mobile-remote-mr3c`）完成桌面设置、一次性二维码兑换、设备重连与吊销、权限上限及八语界面。11 月 25 日全新 Docker 卷上的手机 E2E 12/12，六包 1750/1750，桌面 20 文件 210/210。规划方复审通过并提交（`61f5be7a`）。MR4a（Android 骨架与通道）2026-11-27 交给 Codex `gpt-6.2-astra`，在 `codex/mobile-remote-mr4a`（`.worktrees/mobile-remote-mr4a`）执行，App 名 OMP Remote，包名 `net.misterbowie.ompremote`，在 Android 真机（USB 调试）上验收。[规划](docs/08-mobile-remote-plan.md) · [ADR 0334](app/docs/adr/0334-mobile-remote-through-blind-relay.md) · [MR3a 证据](docs/validation/Mobile-remote-MR3a-20261123.md) · [MR3b 证据](docs/validation/Mobile-remote-MR3b-20261124.md) · [MR3c 证据](docs/validation/Mobile-remote-MR3c-20261124.md)
 
 发版方式：正式版按 `v<版本>` 发布并推送更新源；同版本修订按 `0.1.4+<名称>.<完整源码 SHA>` 发布，原稳定标签与
 资产保持不变，已安装用户需手动覆盖。固定 `release-check-*` 远端候选整轮通过、用户本地测试确认后才由
 `publish-*` 控制标签晋升原始制品。
 2026-10-22 修复分支的原始过程记录见 [docs/history/fix-branch-notes-20261022.md](docs/history/fix-branch-notes-20261022.md)。
+
+## 2026-11-27 用户决定
+
+1. MR3c 复审通过（`61f5be7a`），开始 MR4a（Android 骨架与通道）。
+2. MR4a 的 JDK 21 放在项目专用目录 `~/.cache/omp-desktop/jdk-21`，只在构建脚本中设置 `JAVA_HOME`，不改默认 `java`。Android SDK 36 装进现有 `~/Library/Android/sdk`，Gradle 缓存在 `~/.gradle`，均从官方源下载并校验。
 
 ## 2026-11-24 用户决定
 

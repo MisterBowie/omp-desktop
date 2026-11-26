@@ -251,12 +251,13 @@ MR3c 候选在原工作树等待规划方复审提交。11 月 25 日使用全�
 
 ## 手机远程 MR4a：Android 骨架与通道（R30）
 
-下面的任务书供 MR3c 复审提交后使用。2026-11-24 用户决定：App 名 OMP Remote，`applicationId` 为 `net.misterbowie.ompremote`，测试设备为 Android 真机（USB 调试），不装模拟器。
+MR3c 已于 2026-11-25 复审提交（`61f5be7a`），2026-11-27 交给 Codex `gpt-6.2-astra`，在 `codex/mobile-remote-mr4a`（`.worktrees/mobile-remote-mr4a`）执行。2026-11-24 用户决定：App 名 OMP Remote，`applicationId` 为 `net.misterbowie.ompremote`，测试设备为 Android 真机（USB 调试），不装模拟器。2026-11-27 用户决定：JDK 21 放项目专用目录，不改默认 `java`。
 
 ```text
-在为 R30/MR4a 新建的专用分支和 worktree 中执行，以复审后的 MR3c 提交为基线。
-先读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md 第 5、7、15 节、MR3c 验证记录，
+在 codex/mobile-remote-mr4a 分支的 .worktrees/mobile-remote-mr4a 中执行，基线为 MR3c 提交 61f5be7a。
+先读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md 第 5、7、15、16 节、MR3c 验证记录，
 以及运行时规范第 2–4 节、安全规范、E2E-MOBILE-pair-on-device 和所改目录的 AGENTS.md。
+按第 15 节第 1–9 项执行；工具链只装到其中规定的位置，下载只来自官方源并校验。
 
 按规划建立 Capacitor Android 工程，在 Android 真机的 WebView 复验既有 Noise 通道向量。
 用随包扫码器解析桌面 fragment，在设备上核对来源和公钥指纹。完成一次性兑换，将设备令牌
