@@ -4,6 +4,7 @@ import { mobileCopy } from "@pi-desktop/i18n/mobile";
 import { isMobileDeviceLabel } from "@pi-desktop/shared/mobile-remote";
 import { MobileController, type View } from "./controller";
 import { Scanner } from "./scanner";
+import { SessionScreen } from "./session-screen";
 import { vault } from "./vault";
 import "./style.css";
 
@@ -26,6 +27,7 @@ function App() {
   }, [controller]);
   const title = { pair: copy.pair, scan: copy.scan, confirm: copy.fingerprint, locked: copy.locked,
     connected: copy.connected, working: copy.working }[view.page];
+  if (view.remote) return <SessionScreen remote={view.remote} copy={copy} lock={controller.lock}/>;
   return <article data-page={view.page}>
     <header>OMP Remote</header>
     <section><h1>{title}</h1>
@@ -37,7 +39,6 @@ function App() {
         <label>{copy.device}<input value={label} onChange={e => setLabel(e.target.value)} autoComplete="off" /></label>
         <button disabled={!isMobileDeviceLabel(label)} onClick={() => void controller.pair(label)}>{copy.confirm}</button></>}
       {view.page === "locked" && <button onClick={() => void controller.unlock()}>{copy.unlock}</button>}
-      {view.page === "connected" && <><dl><dt>{copy.sessions}</dt><dd>{view.count}</dd></dl><button onClick={controller.lock}>{copy.lock}</button></>}
       {(view.page === "confirm" || view.page === "scan") && <button className="secondary" onClick={controller.lock}>{copy.cancel}</button>}
     </section>
   </article>;

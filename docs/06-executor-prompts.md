@@ -272,7 +272,7 @@ MR3c 已于 2026-11-25 复审提交（`61f5be7a`），2026-11-27 交给 Codex `g
 
 ## 手机远程 MR4b：Android 会话界面（R30）
 
-MR4a 已于 2026-11-28 复审提交（`ec0357c7`），同日交给 Codex `gpt-6.2-astra`，在 `codex/mobile-remote-mr4b`（`.worktrees/mobile-remote-mr4b`）执行。
+MR4b 基于 MR4a `ec0357c7`，在 `codex/mobile-remote-mr4b`（`.worktrees/mobile-remote-mr4b`）完成。2026-11-28 手机会话和关闭中继的桌面聊天验收通过。额外的完整主窗口启动探针在本轮及 MR4a 基线上均失败。以下为本阶段原始任务书。规划方复审提交后，由用户确认 MR4c 的签名密钥保管方式。[执行证据](validation/Mobile-remote-MR4b-20261128.md)
 
 ```text
 在 codex/mobile-remote-mr4b 分支的 .worktrees/mobile-remote-mr4b 中执行，基线为 MR4a 提交 ec0357c7。

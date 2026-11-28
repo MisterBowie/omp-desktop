@@ -30,7 +30,7 @@ export class MobileEvents {
   private publish(id: string, view: View, draft: EventDraft) {
     const sessionId = draft.sessionId!;
     if (!view.visible.allOmpSessions || (!view.pending && view.engines.has(sessionId))) {
-      if (!view.visible.allOmpSessions || view.engines.get(sessionId)) view.hub.publish(draft);
+      if (!view.visible.allOmpSessions || view.engines.get(sessionId)) this.deliver(view, draft);
       return;
     }
     if (++view.queued > this.limits.replayWindowEvents) { this.invalidate(id, view); return; }
@@ -40,7 +40,7 @@ export class MobileEvents {
       const grant = this.binding.grant(view.principal);
       if (this.views.get(id) !== view) return;
       if (!grant || signature(grant) !== view.signature) { this.invalidate(id, view); return; }
-      if (view.engines.get(sessionId)) view.hub.publish(draft);
+      if (view.engines.get(sessionId)) this.deliver(view, draft);
     }).catch(() => {
       if (this.views.get(id) === view) this.invalidate(id, view);
     }).finally(() => {
@@ -48,6 +48,16 @@ export class MobileEvents {
       if (view.pending === pending) view.pending = undefined;
     });
     view.pending = pending;
+  }
+
+  private deliver(view: View, draft: EventDraft) {
+    view.hub.publish(draft);
+    // Queue and waiter changes can occur without a desktop metadata edit or a new runtime status.
+    if (draft.scope === "session" && ["turn.queued", "turn.started", "turn.canceled", "approval.requested",
+      "approval.resolved", "input.requested", "input.resolved"].includes(draft.kind)) {
+      view.hub.publish({scope: "host", sessionId: draft.sessionId, revision: draft.revision,
+        kind: "session.changed", payload: {sessionId: draft.sessionId}});
+    }
   }
 
   forgetDevice(deviceId: string) {

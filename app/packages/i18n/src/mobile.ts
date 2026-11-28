@@ -1,4 +1,5 @@
 import { resolveLocale, type AppLocale } from "./index.js";
+import { sessionStrings } from "./mobile-session.js";
 
 const mobileStrings = {
   "en": {
@@ -218,5 +219,8 @@ const mobileStrings = {
     "invalidated": "Erişimi geri almak için yeniden eşleştirin."
   }
 } satisfies Record<AppLocale, Record<string, string>>;
-export function mobileCopy(language: string) { return mobileStrings[resolveLocale(language)]; }
+export function mobileCopy(language: string) {
+  const locale = resolveLocale(language);
+  return {...mobileStrings[locale], ...sessionStrings[locale]};
+}
 export type MobileCopy = ReturnType<typeof mobileCopy>;

@@ -15,3 +15,48 @@ button { border: 0; color: white; background: #245642; padding: 10px 12px; font-
 button:disabled { opacity: .55; }
 button.secondary { background: transparent; color: #245642; border: 1px solid #87998d; }
 video { display: block; width: 100%; max-height: 55vh; object-fit: contain; background: #10221d; }
+.workspace { max-width: 42rem; height: 100dvh; display: flex; flex-direction: column; padding: max(8px, env(safe-area-inset-top)) 16px max(8px, env(safe-area-inset-bottom)); }
+.workspace header, .health, .entry-heading, .actions, .tabs { display: flex; align-items: center; gap: 10px; }
+.workspace header, .health { justify-content: space-between; }
+.workspace header { padding: 0; }
+.workspace h1 { font-size: 1.5rem; line-height: 1.25; margin: 10px 0; overflow-wrap: anywhere; }
+.workspace h2 { font-size: 1.15rem; }
+.workspace small, .health, .session-row span { font-size: .82rem; color: #486054; }
+.health { padding: 8px 0 2px; }
+.health span:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; background: #996320; border-radius: 50%; margin-inline-end: 6px; }
+[data-online=true] .health span:first-child::before { background: #28774a; }
+.workspace button { margin: 0; min-height: 44px; }
+.workspace .minor, .tab, .external { width: auto; background: transparent; color: #245642; }
+.back { align-self: flex-start; padding-inline: 0; }
+.tabs { border-bottom: 1px solid #bfcdc5; gap: 0; }
+.tab { flex: 1; border-radius: 0; font-size: .92rem; }
+.tab[aria-current] { box-shadow: inset 0 -3px #245642; }
+.session-list, .panel, .transcript { min-height: 0; overflow: auto; flex: 1; overscroll-behavior: contain; }
+.session-row { display: grid; gap: 4px; text-align: start; background: transparent; color: #18362e; border-radius: 0; border-bottom: 1px solid #bfcdc5; padding: 14px 3px; overflow-wrap: anywhere; }
+.session-row strong { font-size: 1.08rem; }
+.workspace fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
+.workspace label, .workspace select, .workspace textarea { display: block; }
+.workspace select, .workspace textarea { width: 100%; min-height: 44px; border: 1px solid #788b80; color: inherit; border-radius: 7px; font: inherit; padding: 7px 10px; background: white; margin: 4px 0 8px; }
+.workspace textarea { resize: vertical; max-height: 24vh; }
+.entries { padding: 0; margin: 0; list-style: none; }
+.entry { padding: 14px 0; border-bottom: 1px solid #d9e0d9; overflow-wrap: anywhere; }
+.entry-heading { flex-wrap: wrap; font-size: .85rem; }
+.entry-heading strong { color: #245642; }
+.workspace p { margin: 6px 0; }
+.markdown { line-height: 1.5; }
+.markdown ul, .markdown ol { padding-inline-start: 22px; }
+.markdown table { display: block; overflow: auto; }
+.workspace pre { overflow: auto; max-height: 36vh; padding: 10px; background: #e9eee8; font-size: .84rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.markdown code { display: inline; border: 0; padding: 1px 3px; border-radius: 3px; }
+.external { display: inline; min-height: 0 !important; width: auto; padding: 0; text-decoration: underline; }
+.workspace summary { cursor: pointer; padding: 10px 0; }
+.workspace .decision { border-inline-start: 3px solid #8a6740; background: #f3efe5; padding: 10px 12px; margin: 12px 0; }
+.decision legend { font-weight: 650; overflow-wrap: anywhere; }
+.decision .choice { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.choice input { display: inline; min-height: 0; width: 18px; height: 18px; margin: 0; accent-color: #245642; }
+.actions { padding-top: 4px; }
+.actions button { flex: 1; width: auto; }
+.workspace .composer { border-top: 1px solid #bfcdc5; padding-top: 7px; }
+.composer label { font-size: .88rem; }
+.notice, .error { color: #773d1e; font-size: .87rem; }
+.workspace :focus-visible { outline: 2px solid #245642; outline-offset: 2px; }

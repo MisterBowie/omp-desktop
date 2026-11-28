@@ -442,4 +442,13 @@ items with their child ownership. Display any unavailable interval or truncated 
 Never fabricate missed deltas or treat loss of the phone connection as a stopped turn. Slow
 receivers drop ephemeral updates first, then receive `events/closed` with `CLIENT_TOO_SLOW` and a
 safe cursor. Desktop execution continues independently.
+
+### Android session view
+
+An unlocked OMP Remote keeps the session list, transcript, drafts and applied cursors in the current foreground document. Returning from the background or screen lock requires a new system unlock. A network loss within that document retains the authorized selection. A single supervisor closes the old socket and uses jittered reconnect delays. A protected ping detects an unresponsive socket. The view shows transport health and synchronization separately and disables decisions until the selected session has caught up. It marks the interval of missing live output even after successful replay. A replaced snapshot clears drafts and child cursors. A disconnect never dispatches a pending mutation again.
+
+The session list uses the creation-bound project label, host status and queued count. Authorized queue and waiter changes also invalidate the host list. Switching the selected session retires its subscription. The transcript opens on the newest native page. Earlier pages preserve the visible reading position. Tool rows retain structured detail and errors. Child recording resets have a visible notice. Markdown is sanitized, raw HTML and remote image loads are suppressed, and opening an HTTP(S) link requires confirmation before launching the system browser.
+
+Tool and input cards retire on their owner's resolution or deadline. Explicit skips send a null answer. Plan review checks the proposal identity, version, consecutive UTF-8 byte offsets and the full SHA-256 before offering the returned execution modes. The composer addresses the displayed turn for steering and interruption and suppresses submission during IME composition. Model changes display the desktop-confirmed binding.
+
 [Planned MR2–MR4 scenarios](../06-delivery/04-e2e-test-plan.md#r30-mobile-remote-control)

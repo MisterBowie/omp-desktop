@@ -48,7 +48,10 @@ try {
     const video = document.querySelector("video");
     return !!video?.videoWidth && video.srcObject?.getVideoTracks().some(t => t.readyState === "live");
   })()`) : undefined;
-  const sessions = page === "connected" ? await evaluate("Number(document.querySelector('dd')?.textContent)") : undefined;
+  const sessions = page === "connected" ? await evaluate(`(() => {
+    const list = document.querySelector('[data-fresh=true] .session-list');
+    return list ? list.querySelectorAll('[data-session]').length : undefined;
+  })()`) : undefined;
   const confirmation = page === "confirm" ? await evaluate(`({
     origin: document.querySelector("dd")?.textContent,
     fingerprint: /^[a-f0-9]{64}$/.test(document.querySelector("code")?.textContent.replaceAll(" ", ""))

@@ -3,13 +3,15 @@ import { isMobileDeviceLabel } from "@pi-desktop/shared/mobile-remote";
 import type { MobileCopy } from "@pi-desktop/i18n/mobile";
 import type { Enrollment, Vault } from "./vault";
 
+import { RemoteSessions } from "./remote-sessions";
+
 type Page = "pair" | "scan" | "confirm" | "locked" | "working" | "connected";
 export interface View {
   page: Page;
   notice?: string;
   origin?: string;
   fingerprint?: string;
-  count?: number;
+  remote?: RemoteSessions;
 }
 
 export class MobileController {
@@ -137,17 +139,11 @@ export class MobileController {
     } catch (error) { if (!signal.aborted) await this.failure(error); }
   }
   private async connect(enrollment: Enrollment, signal: AbortSignal) {
-    const { relayUrl, serverId, desktopPublicKey } = enrollment;
-    const connecting = this.dial({ relayUrl, serverId, desktopPublicKey }, enrollment.deviceToken, {
-      signal, onDisconnect: revoked => {
-        if (!signal.aborted) void this.failure({ code: revoked ? "UNAUTHORIZED" : "HOST_DISCONNECTED" });
-      },
+    const remote = new RemoteSessions(enrollment, signal, this.dial, error => {
+      if (!signal.aborted) void this.failure(error);
     });
-    enrollment.deviceToken = "";
-    const client = await connecting;
-    const { sessions } = await client.request<{ sessions: unknown[] }>("session/list", {});
-    if (!Array.isArray(sessions)) throw Error("Invalid session list");
-    if (!signal.aborted) this.show({ page: "connected", count: sessions.length });
+    this.show({page: "connected", remote});
+    await remote.connect();
   }
   private async failure(error: unknown) {
     this.stop();

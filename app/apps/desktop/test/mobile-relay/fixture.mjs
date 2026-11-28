@@ -59,7 +59,7 @@ export function testStorage() {
   };
 }
 
-export async function fixture({ limits, firstPair = false, now } = {}) {
+export async function fixture({ limits, firstPair = false, desktopOnly = false, now } = {}) {
   const resources = process.env.OMP_E2E_PACKAGED_RESOURCES ?? "/Applications/OMP Desktop.app/Contents/Resources";
   const gate = process.env.OMP_E2E_GATE;
   const tlsKey = process.env.OMP_E2E_TLS_KEY, cert = process.env.NODE_EXTRA_CA_CERTS;
@@ -75,8 +75,10 @@ export async function fixture({ limits, firstPair = false, now } = {}) {
   mkdirSync(project); mkdirSync(dataDir);
   const sessionDir = ensureSessionStateDir(dataDir);
   const sockets = new Set();
+  let networkAvailable = true;
   let relayConnections = 0;
   const edge = tls.createServer({ key: readFileSync(tlsKey), cert: readFileSync(process.env.OMP_E2E_TLS_CERT ?? cert) }, external => {
+    if (!networkAvailable) { external.destroy(); return; }
     relayConnections++;
     const inner = net.connect(port, "127.0.0.1");
     for (const [source, other] of [[external, inner], [inner, external]]) {
@@ -142,7 +144,7 @@ export async function fixture({ limits, firstPair = false, now } = {}) {
         });
         s.setWorkingDirectory(project); return s;
       },
-      launcher, isPackaged: false, appPath: appRoot, sessionDir, gateResolver: () => gate, mobileEnabled: () => true,
+      launcher, isPackaged: false, appPath: appRoot, sessionDir, gateResolver: () => gate, mobileEnabled: () => !desktopOnly,
       sessionPolicy: { policy: async sessionId => {
         const { session } = await host.call("session.get", { id: sessionId });
         return { mode: session.mode, permissionMode: session.permissionMode };
@@ -181,6 +183,8 @@ export async function fixture({ limits, firstPair = false, now } = {}) {
       acquireSessionOperation: async () => () => {}, setNotificationViewingSessionId() {}, activeTurns: new Map() });
     await bind();
     assert.ok(!existsSync(join(dataDir, "mobile-relay")), "off by default");
+    if (desktopOnly) return {id, host, invoke, provider, terminal, bridge, relay: () => relay, close,
+      connectionsOpened: () => relayConnections};
     let code;
     if (firstPair) {
       await assert.rejects(relay.enable(relayUrl, false));
@@ -208,6 +212,10 @@ export async function fixture({ limits, firstPair = false, now } = {}) {
       return p;
     }
     return { id, dir, project, dataDir, host, bridge, bind, code, liveTlsConnections: () => sockets.size / 2, hooks, expiryEvents, broker: () => broker, relay: () => relay, vault, route, store, settings,
-      createSession, configure, issue, phone, invoke, raw, desktop, terminal, provider, errors, close };
+      createSession, configure, issue, phone, invoke, raw, desktop, terminal, provider, errors, close,
+      network(available) {
+        networkAvailable = available;
+        if (!available) for (const socket of sockets) socket.destroy();
+      } };
   } catch (error) { await close(); throw error; }
 }

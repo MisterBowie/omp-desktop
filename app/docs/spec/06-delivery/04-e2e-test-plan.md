@@ -8635,6 +8635,8 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
   removes the action on both ends. Desktop-only actions stay unavailable. Desktop regressions meet
   the MR4 gate.
 
+Run the Android session journey through the production browser client, a mounted narrow Chromium view and the USB device. Use a small negotiated receive limit to force history and plan pagination. Verify the desktop decision, composition guard, model confirmation, explicit offline gap, empty Web storage and local execution with the relay stopped. The physical-device driver reports progress markers and waits for the system credential and one committed Chinese IME sentence.
+
 ## 8. Traceability Matrix
 
 | Acceptance | Scenarios |

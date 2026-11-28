@@ -600,6 +600,8 @@ The planned MR2–MR4 scenarios exercise relay visibility, revocation, races and
 real gate effects. Independent endpoint security review precedes public
 rollout. [Mobile E2E scenarios](../06-delivery/04-e2e-test-plan.md#r30-mobile-remote-control)
 
+Android session content is foreground-memory state. The WebView presents remote text, images and tool details as inert input. Opening an external web address shows the address for confirmation. Only a verified plan version and a current desktop waiter can enable their respective decision controls. Foreground network recovery may reuse the unlocked grant only for its pinned desktop. Locking destroys the foreground grant and session view.
+
 ## 13. Amendment history
 
 D374 (2026-09-10) added the browser cookie/header authentication profiles,

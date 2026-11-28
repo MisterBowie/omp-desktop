@@ -14,6 +14,10 @@
       "types": "./dist/history-locator.d.ts",
       "import": "./dist/history-locator.js"
     },
+    "./message-stream": {
+      "types": "./dist/message-stream.d.ts",
+      "import": "./dist/message-stream.js"
+    },
     "./protocol": {
       "types": "./dist/protocol.d.ts",
       "import": "./dist/protocol.js"

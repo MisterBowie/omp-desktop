@@ -72,7 +72,7 @@ function endpoint(mode = "accept") {
         } else {
           calls.push(m.method);
           if (m.id) channel.send(JSON.stringify({jsonrpc:"2.0",id:m.id,result: m.method === "connection/initialize" ?
-            {protocolVersion:"1.0", capabilities:{mobileRelayProfile: mode === "wrong-profile" ? 0 : 1},limits:{maxFrameBytes:65536}} : {sessions:[]} }));
+            {protocolVersion:"1.0", capabilities:{mobileRelayProfile: mode === "wrong-profile" ? 0 : 1},limits:{maxFrameBytes:65536}} : m.method === "events/subscribe" ? {subscriptionId:"host",replayComplete:true} : {sessions:[],cursor:{epoch:"test",sequence:0}} }));
         }
       },
     });
@@ -90,7 +90,7 @@ it.each(["accept","wrong-profile","revoke","network-close"])("protected admissio
     await expect(connecting).rejects.toMatchObject({code:mode === "revoke" ? "UNAUTHORIZED" : "PROTOCOL_MISMATCH"});
   } else {
     const c = await connecting;
-    await expect(c.request("session/list",{})).resolves.toEqual({sessions:[]});
+    await expect(c.request("session/list",{})).resolves.toEqual({sessions:[], cursor:{epoch:"test", sequence:0}});
     expect(server.calls).toEqual(["connection/initialize","notifications/initialized","session/list"]);
     if (mode === "network-close") server.close(); else server.revoke();
     await Promise.resolve();
@@ -131,7 +131,8 @@ it("keeps a completed system credential confirmation when the WebView reports vi
   const unlocking = app.unlock();
   app.visibility(true);
   await unlocking;
-  expect(views.at(-1)).toEqual({page:"connected", count:0});
+  expect(views.at(-1)?.remote?.fresh).toBe(true);
+  expect(views.at(-1)?.remote?.rows).toHaveLength(0);
   app.lock();
   expect(server.isClosed()).toBe(true);
 });

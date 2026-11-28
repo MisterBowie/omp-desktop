@@ -1,39 +1,47 @@
-import { RacpError } from "@pi-desktop/agent-host";
-import type { RacpCursor, RacpEventEnvelope, RacpSessionSnapshot } from "@pi-desktop/shared";
+import { RacpError } from "@pi-desktop/shared/racp-error";
+import type { RacpCursor, RacpEventEnvelope, RacpSessionSnapshot } from "@pi-desktop/shared/racp";
 
-/** Owned by one pinned desktop/device/session. The caller persists only successfully applied cuts. */
-export class MobileSessionStream {
+export type MobileCall = <T>(method: string, params: unknown) => Promise<T>;
+interface StreamTarget<T> {
+  install(snapshot: T): void;
+  apply(event: RacpEventEnvelope): void;
+  save(cursor: RacpCursor): void;
+  gap(): void;
+}
+
+/** The cursor belongs to applied UI state, never to a socket's received-frame counter. */
+export class MobileEventStream<T extends {cursor: RacpCursor}> {
   private cursor?: RacpCursor;
   private subscription?: string;
   private buffer?: RacpEventEnvelope[];
   private generation = 0;
-  private call?: <T>(method: string, params: unknown) => Promise<T>;
+  private call?: MobileCall;
 
-  constructor(private readonly sessionId: string, private readonly target: {
-    install(snapshot: RacpSessionSnapshot): void;
-    apply(event: RacpEventEnvelope): void;
-    save(cursor: RacpCursor): void;
-    gap(): void;
-  }) {}
+  constructor(private readonly scope: {scope: "session"; sessionId: string} | {scope: "host"},
+    private readonly snapshot: (call: MobileCall) => Promise<T>, private readonly target: StreamTarget<T>) {}
 
   receive(event: RacpEventEnvelope) {
-    if (event.scope !== "session" || event.sessionId !== this.sessionId || !this.call) return;
-    if (this.buffer) {
-      if (this.buffer.length < 10000) this.buffer.push(event);
-      else { this.disconnect(); this.target.gap(); }
-    } else if (!this.apply(event)) { this.disconnect(); this.target.gap(); }
+    if (!this.call || event.scope !== this.scope.scope ||
+      (this.scope.scope === "session" && event.sessionId !== this.scope.sessionId)) return;
+    if (this.buffer && this.buffer.length < 10000) this.buffer.push(event);
+    else if (this.buffer || !this.apply(event)) {
+      this.disconnect();
+      this.target.gap();
+    }
   }
 
   disconnect() {
     ++this.generation;
+    const id = this.subscription;
+    if (id) void this.call?.("events/unsubscribe", {subscriptionId: id}).catch(() => {});
     this.subscription = this.call = this.buffer = undefined;
   }
 
   private applied(cursor: RacpCursor) { this.target.save(cursor); this.cursor = cursor; }
 
-  private apply(event: RacpEventEnvelope) {
+  private apply(event: RacpEventEnvelope): boolean {
     const after = this.cursor;
-    if (after?.epoch !== event.epoch) return false;
+    if (!after || after.epoch !== event.epoch || event.kind === "resync.required") return false;
     if (event.sequence !== undefined) {
       if (event.sequence <= after.sequence) return true;
       if (event.sequence !== after.sequence + 1) return false;
@@ -44,23 +52,28 @@ export class MobileSessionStream {
     return true;
   }
 
-  async resume(call: <T>(method: string, params: unknown) => Promise<T>, lastApplied?: RacpCursor) {
-    const generation = ++this.generation;
+  async resume(call: MobileCall, lastApplied?: RacpCursor) {
+    this.disconnect();
+    const generation = this.generation;
     this.call = call;
     this.cursor = lastApplied;
-    const check = () => { if (generation !== this.generation) throw new RacpError("HOST_DISCONNECTED", "mobile stream disconnected"); };
+    const check = () => {
+      if (generation !== this.generation) throw new RacpError("HOST_DISCONNECTED", "Mobile stream disconnected");
+    };
     for (let attempt = 0; attempt < 5; attempt++) {
       this.buffer = [];
       if (!this.cursor) {
-        const { snapshot } = await call<{ snapshot: RacpSessionSnapshot }>("session/attach", {sessionId: this.sessionId});
+        const cut = await this.snapshot(call);
         check();
-        this.target.install(snapshot);
-        this.applied(snapshot.cursor);
+        this.target.install(cut);
+        this.applied(cut.cursor);
         this.buffer = [];
       }
-      const result = await call<{ subscriptionId: string; replayComplete: boolean }>("events/subscribe", {
-        scope: "session", sessionId: this.sessionId, after: this.cursor });
-      check();
+      const result = await call<{subscriptionId: string; replayComplete: boolean}>("events/subscribe", {...this.scope, after: this.cursor});
+      if (generation !== this.generation) {
+        void call("events/unsubscribe", {subscriptionId: result.subscriptionId}).catch(() => {});
+        check();
+      }
       this.subscription = result.subscriptionId;
       if (result.replayComplete && this.buffer.every(event => this.apply(event))) {
         this.buffer = undefined;
@@ -71,6 +84,13 @@ export class MobileSessionStream {
       this.cursor = this.subscription = undefined;
     }
     this.disconnect();
-    throw new RacpError("CONFLICT", "mobile snapshot moved beyond the replay window", {retriable: true});
+    throw new RacpError("CONFLICT", "Mobile snapshot moved beyond the replay window", {retriable: true});
+  }
+}
+
+export class MobileSessionStream extends MobileEventStream<RacpSessionSnapshot> {
+  constructor(sessionId: string, target: StreamTarget<RacpSessionSnapshot>) {
+    super({scope: "session", sessionId}, async call =>
+      (await call<{snapshot: RacpSessionSnapshot}>("session/attach", {sessionId})).snapshot, target);
   }
 }

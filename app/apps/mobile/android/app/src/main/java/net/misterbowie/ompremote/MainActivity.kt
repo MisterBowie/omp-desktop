@@ -33,6 +33,7 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(state: Bundle?) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         registerPlugin(DeviceVault::class.java)
+        registerPlugin(ExternalLinks::class.java)
         super.onCreate(state)
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
     }

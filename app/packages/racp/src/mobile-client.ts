@@ -1,11 +1,12 @@
 import { fromBase64, ProtectedChannel } from "@pi-desktop/mobile-relay";
 import { RacpError } from "@pi-desktop/shared/racp-error";
 import { RACP_DEFAULT_LIMITS } from "@pi-desktop/shared/racp";
-import { RacpClient, type ClientTransport } from "./client.js";
+import { RacpClient, type ClientTransport, type RacpClientOptions } from "./client.js";
 import { checkPin, url64, type MobilePin } from "./mobile-offer.js";
 export * from "./mobile-offer.js";
+export * from "./mobile-recovery.js";
 
-type Options = {
+type Options = Pick<RacpClientOptions, "onEvent" | "onSubscriptionClosed"> & {
   signal: AbortSignal;
   onDisconnect(revoked: boolean): void;
   socket?: (url: URL, protocol: string) => WebSocket;
@@ -47,7 +48,6 @@ export async function connectMobile(pin: MobilePin, bearer: string, options: Opt
   socket.onerror = socket.onclose = abort;
   socket.onopen = () => {
     if (socket.protocol !== "omp-relay.v1" || phase !== "opening") return abort();
-    clearTimeout(deadline);
     try {
       channel = new ProtectedChannel({ role: "phone", desktopKey: fromBase64(pin.desktopPublicKey) }, {
         send(frame) {
@@ -58,6 +58,7 @@ export async function connectMobile(pin: MobilePin, bearer: string, options: Opt
         ready() {
           phase = "auth";
           channel!.setLimit(4096);
+          clearTimeout(deadline);
           deadline = setTimeout(abort, 10_000);
           channel!.send(JSON.stringify({ type: "auth", v: 1, relayUrl: pin.relayUrl, serverId: pin.serverId, connectionId, token: bearer }));
           bearer = "";
@@ -85,7 +86,9 @@ export async function connectMobile(pin: MobilePin, bearer: string, options: Opt
     client: { name: "OMP Remote", version: "1" },
     requestTimeoutMs: 10_000,
     maxReceiveBytes: RACP_DEFAULT_LIMITS.maxFrameBytes,
-    capabilities: {},
+    capabilities: { eventReplay: true, hostEvents: true, history: true, approvals: true, inputRequests: true, turnQueue: true },
+    onEvent: options.onEvent,
+    onSubscriptionClosed: options.onSubscriptionClosed,
     validateInitialize(init) {
       if (phase !== "rpc" || init.protocolVersion !== "1.0" || init.capabilities?.mobileRelayProfile !== 1) {
         throw new RacpError("PROTOCOL_MISMATCH", "Unsupported mobile profile");
