@@ -329,7 +329,7 @@
 
 2026-11-28 完成并复审，结果见 [MR4a 证据](validation/Mobile-remote-MR4a-20261127.md)（提交 `ec0357c7`）。Pixel 4 XL（API 29）真机通过，覆盖锁屏密码模式。API 30 起的逐次授权，以及已录入强生物识别时的路径，还没有真机记录。
 
-## 16. MR4b 执行说明（交给 Codex）
+## 16. MR4b 执行说明（已完成）
 
 分支 `codex/mobile-remote-mr4b`，worktree `.worktrees/mobile-remote-mr4b`，基于 MR4a（`ec0357c7`）。本阶段在 OMP Remote 上实现第 5 节列出的第一版手机功能，覆盖第 23 号规范第 5–8 节的全部手机操作。签名 APK 和发布属于 MR4c。
 
@@ -391,9 +391,71 @@
 
 结果写入 `docs/validation/Mobile-remote-MR4b-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
 
-## 17. 待用户决定
+2026-11-28 完成并复审，结果见 [MR4b 证据](validation/Mobile-remote-MR4b-20261128.md)（提交 `2790a383`）。不打包直接启动完整主窗口时，会报 `__dirname is not defined`；重建的 MR4a 基线同样复现，所以不是 MR4b 引入的。按用户 2026-11-28 的决定，这个问题在 MR4c 之后另开任务处理。
 
-1. Android 发布签名密钥由谁保管、放在哪里（MR4c 前）。App 名称与包名已于 2026-11-24 决定：OMP Remote，`net.misterbowie.ompremote`。
+## 17. MR4c 执行说明（交给 Codex）
+
+分支 `codex/mobile-remote-mr4c`，worktree `.worktrees/mobile-remote-mr4c`，基于 MR4b（`2790a383`）。本阶段建立 OMP Remote 的签名发布流水线并产出签名候选 APK，不发布正式版本。
+
+2026-11-28 用户决定：
+
+1. **签名密钥**：存放在 GitHub Actions，由用户另外做离线备份。
+2. **推送与候选**：可以把 R30 分支推送到公开仓库 `MisterBowie/omp-desktop`。CI 只产出签名候选 APK，作为工作流产物保存，不创建 Release。
+3. **发布时机**：正式发布等 R30 并入 `main` 后，与带手机远程功能的桌面版一起进行。
+
+2026-11-28 核对的事实：
+
+- **仓库与账号**：仓库为公开仓库，默认分支 `main`。本机 `gh` 已以 MisterBowie 登录，令牌带 `repo` 和 `workflow` 权限。
+- **现有工作流**：生效的工作流在根目录 `.github/workflows/`，不是 `app/.github`。桌面版的发版流程是：远端 `release-check-*` 候选全部通过、用户本地确认后，再用 `publish-*` 控制标签晋升原始制品。
+- **AAPT2 校验记录**：AAPT2 按宿主系统分发。MR4a 的 `verification-metadata.xml` 只记录了 macOS 版，Linux runner 需要补上 Linux 版的校验记录。
+
+第一部分，由 Codex 在本地完成：
+
+1. **生成签名密钥**
+   - 在 0700 权限的临时目录里，用 JDK 21 的 keytool 生成 PKCS12 密钥库：RSA 4096 位，有效期 30 年，别名 `omp-remote`。证书主题只写 `CN=OMP Remote, O=MisterBowie`，不写邮箱等个人信息。口令随机生成，长度足够。
+   - 在仓库建立 GitHub Environment `omp-remote-release`，设置必须由 MisterBowie 批准，然后用 `gh secret set --env` 写入三项机密：密钥库的 Base64、口令、别名。
+   - 交给用户做离线备份：
+     - 密钥库文件放到用户指定的位置，默认 `~/Documents/OMP-Remote-signing/`，权限 0600；
+     - 口令写入用户登录钥匙串，条目名为「OMP Remote release keystore」；
+     - 请用户再备份到密码管理器或离线介质，确认后才删除临时副本。
+   - 密钥库和口令都不能进入 Git、日志或证据。证书的 SHA-256 指纹是公开信息，写入文档。
+2. **release 构建**
+   - 签名配置只从环境变量读取，缺少时 release 构建直接失败，不回退到调试签名。
+   - 设定 `versionName` 与桌面版本的对应关系，`versionCode` 必须单调递增，规则写入文档。
+   - release 必须保持：`debuggable=false`，不含测试 CA 和 device-test 代码，只信任系统 CA，WebView 调试关闭。
+3. **工作流**：新增 `.github/workflows/omp-remote-android.yml`。
+   - **触发条件**：只由 `omp-remote-check-*` 标签触发；签名作业必须引用上面的 Environment。
+   - **第三方 Action**：全部按提交 SHA 固定。
+   - **构建环境**：Node 24 加仓库指定的 pnpm 版本，`--frozen-lockfile`，只安装 mobile 所需的工作区；Temurin 21；用 sdkmanager 安装 SDK 36 和 build-tools 36.0.0；Gradle wrapper 校验 `distributionSha256Sum`；开启 `--dependency-verification strict`。
+   - **签名**：密钥库解码到 `RUNNER_TEMP`，用完删除。
+   - **产物检查**：
+     - `apksigner verify --print-certs` 的结果必须与仓库中记录的证书指纹一致；
+     - APK 中不含 `mobile_test_ca`、`ompVectorResult`，也不能是 debuggable；
+     - 计算 APK 的 SHA-256。
+   - **产物上传**：只上传为工作流产物，保留期较短。可选：生成构建来源证明（provenance attestation）。
+4. **本地验证**：用临时测试密钥在本机跑同一套 release 构建和检查，测试密钥用完即删。补齐 Linux AAPT2 的校验记录后，从 Google Maven 核对哈希。
+5. **用户文档**：中英文各一份，说明：
+   - 从 GitHub Releases 下载 APK，核对 SHA-256 和证书指纹，允许安装未知来源应用；
+   - 自建中继（链接到中继 README）；
+   - 配对步骤；
+   - 离开 App（包括打开外部链接）回来后需要重新解锁。
+
+第一部分完成后交回规划方。规划方复审提交，然后推送分支，并打上 `omp-remote-check-<版本>-1` 标签触发 CI。
+
+第二部分，在 CI 运行后，由 Codex 接着完成：
+
+6. **核对 CI 产物**：下载产物，核对证书指纹、SHA-256，以及确认 APK 不是 debuggable、不含测试代码。
+7. **真机验收**
+   - 在 Pixel 上安装签名 APK，用物理相机对着屏幕扫一次二维码。
+   - 确认 release 包拒绝测试 CA：连接本地测试中继应该失败，并且失败时不泄露配对码。
+   - 使用受信任证书中继的完整端到端测试，留到第一个公网中继部署（MR6 或用户自建）时再做。
+   - 验收结束后卸载 App。
+
+验证结果写入 `docs/validation/Mobile-remote-MR4c-<日期>.md`。同时更新看板 R30 和 `HANDOFF.md`，记录候选的运行 ID、APK 的 SHA-256 和证书指纹。
+
+## 18. 待用户决定
+
+1. ~~Android 发布签名密钥~~：2026-11-28 决定存放在 GitHub Actions（Environment `omp-remote-release`），由用户另做离线备份。App 名称与包名已于 2026-11-24 决定：OMP Remote，`net.misterbowie.ompremote`。
 2. ~~Android 测试设备~~：2026-11-24 决定用真机 USB 调试，不装模拟器。
 3. 大陆节点的备案主体和预算；官方中继的配额策略（免费额度、超出后怎么办），MR6 上线前确定。
 4. iOS：Apple 开发者账号与包标识（MR4i 前）。

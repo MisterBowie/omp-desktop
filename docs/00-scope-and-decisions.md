@@ -147,7 +147,7 @@ Android App 名为 OMP Remote，包名 `net.misterbowie.ompremote`；用真机 U
 
 2026-11-27 用户决定：MR3c 复审通过，开始 MR4a；JDK 21 放项目专用目录，不改默认 `java`。
 
-2026-11-28 用户决定：MR4a 复审通过，开始 MR4b；删除 MR3c、MR4a 的临时验证目录；Docker Desktop 继续运行。
+2026-11-28 用户决定：MR4a 复审通过，开始 MR4b；删除 MR3c、MR4a 的临时验证目录；Docker Desktop 继续运行。MR4b 复审通过后开始 MR4c；签名密钥存放在 GitHub Actions，并做离线备份；允许把 R30 分支推送到公开仓库，CI 只产出候选 APK；正式发布与带手机远程功能的桌面版一起进行。
 
 这修改了第 4 节“远程部署不做”，以及 D385“项目不运营共享网关”。中继只转发端到端加密的数据，
 不持有身份，也看不到内容。规范的具体修订在 R30 的 MR1 阶段完成。

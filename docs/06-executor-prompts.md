@@ -282,6 +282,18 @@ MR4b 基于 MR4a `ec0357c7`，在 `codex/mobile-remote-mr4b`（`.worktrees/mobil
 记录命令、退出码及可观察结果，更新 R30 看板和交接。签名 APK 和发布属 MR4c。
 ```
 
+## 手机远程 MR4c：签名候选与发布流水线（R30）
+
+MR4b 已于 2026-11-28 复审提交（`2790a383`），同日交给 Codex `gpt-6.2-astra`，在 `codex/mobile-remote-mr4c`（`.worktrees/mobile-remote-mr4c`）执行。
+
+```text
+在 codex/mobile-remote-mr4c 分支的 .worktrees/mobile-remote-mr4c 中执行，基线为 MR4b 提交 2790a383。
+先读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md 第 17、18 节、MR4a 和 MR4b 的验证记录、
+根目录 .github/workflows 中现有的发版工作流，以及所改目录的 AGENTS.md。
+先完成第 17 节第 1–5 项，交回规划方复审并推送；CI 运行后再做第 6、7 项。
+密钥库和口令不得进入 Git、日志或证据。外部操作（建 Environment、写 Secret）严格限于第 17 节列出的范围。
+```
+
 ## 每轮结束时要求模型回答
 
 ```text
