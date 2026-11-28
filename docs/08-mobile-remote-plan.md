@@ -258,7 +258,7 @@
 
 2026-11-25 完成并复审，结果见 [MR3c 证据](validation/Mobile-remote-MR3c-20261124.md)（提交 `61f5be7a`）。复审修复一项：设置 IPC 出错时未记录日志。中继存储不可用时日志不写原因，列入 MR6 前置条件。
 
-## 15. MR4a 执行说明（交给 Codex）
+## 15. MR4a 执行说明（已完成）
 
 分支 `codex/mobile-remote-mr4a`，worktree `.worktrees/mobile-remote-mr4a`，基于 MR3c（`61f5be7a`）。本阶段建立 Android App 工程，在真机上完成第 23 号规范第 2–4 节的手机侧：受保护通道、扫码配对、凭证保护、重连和被吊销。会话界面属 MR4b，签名 APK 与发布属 MR4c。
 
@@ -327,7 +327,71 @@
 
 结果写入 `docs/validation/Mobile-remote-MR4a-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
 
-## 16. 待用户决定
+2026-11-28 完成并复审，结果见 [MR4a 证据](validation/Mobile-remote-MR4a-20261127.md)（提交 `ec0357c7`）。Pixel 4 XL（API 29）真机通过，覆盖锁屏密码模式。API 30 起的逐次授权，以及已录入强生物识别时的路径，还没有真机记录。
+
+## 16. MR4b 执行说明（交给 Codex）
+
+分支 `codex/mobile-remote-mr4b`，worktree `.worktrees/mobile-remote-mr4b`，基于 MR4a（`ec0357c7`）。本阶段在 OMP Remote 上实现第 5 节列出的第一版手机功能，覆盖第 23 号规范第 5–8 节的全部手机操作。签名 APK 和发布属于 MR4c。
+
+2026-11-28 核对的事实：
+
+- 桌面的 `Markdown.tsx`、`ToolDetails.tsx`、`AskToolCard.tsx`、`PermissionCard.tsx` 依赖 `app-store` 或桌面 IPC，不能直接搬到手机。`lib/tool-presentation.ts` 基本是纯逻辑，但输入是桌面的 `UiMessage`，而手机拿到的是 RACP 条目摘要。
+- MR3b/MR3c 的 Node 夹具已经覆盖这些操作：`session/history`、`subagent/list/read`、`turn/steer`、`turn/interrupt`、`approval/respond`、`input/respond`、`session/models`、`session/configure`。
+
+具体要求：
+
+1. **结构**
+   - 界面和状态按功能拆成模块，放在 `apps/mobile/src` 下，例如会话列表、对话、卡片、输入框、连接管理。单个模块一般不超过 500 行。
+   - 只通过 `@pi-desktop/racp/mobile-client` 和 shared 类型访问桌面，不引用 `apps/desktop` 的代码。
+   - 第 7 节说的"复用渲染组件"，按以下方式做：
+     - 复用纯逻辑和相同版本的依赖，例如锁文件里已有的 react-markdown、remark-gfm、rehype-sanitize；
+     - 确有必要时，可以把少量纯函数移到 shared，但桌面测试不能退步；
+     - 不往桌面的大模块里加代码。
+2. **会话列表**：用 `session/list` 和主机事件显示项目、标题，以及运行中、待审批、排队等状态。选中后执行 `session/attach`。手机上选中哪个会话，不影响正在运行的回合绑定在哪里。
+3. **对话记录**
+   - 先显示 attach 返回的最新一页，用 `beforeItemId` 往前翻。
+   - 实时事件通过 `events/subscribe` 和 `ack` 接收，按条目 ID 去重。截断的条目可以用 `itemId` 读全文。
+   - 工具详情保留结构化结果和错误信息。
+   - Markdown 经过净化，不渲染原始 HTML。点外部链接时先提示，确认后交给系统浏览器打开。
+   - 子智能体用 `subagent/list` 和 `subagent/read` 读取。游标被重置时要明确提示。
+4. **卡片**
+   - **工具审批**：只提供 `allow-once` 和 `deny`，显示剩余时间（最长 120 秒）。桌面先作答或审批过期时，卡片立即消失。
+   - **提问卡**：按给出的选项、是否多选、是否允许自定义、是否允许跳过（`null`）作答。只提交给出的选项或允许的自定义文本。
+   - **计划卡**：用 `plan/pending` 分页读取正文并核对 SHA-256。批准或驳回时，所选的权限模式不能超过权限上限，并带上版本号。
+   - 所有决定都带 `expectedRevision` 和幂等键。
+5. **输入框**
+   - `turn/start` 发送消息或排队。
+   - `turn/steer` 带 `expectedTurnId`。返回 `CONFLICT` 时告诉用户回合已经变了；返回 `FORBIDDEN` 时告诉用户这个回合的权限比上限宽。
+   - 停止用 `turn/interrupt`，指向当前显示的回合。
+   - 中文等输入法还在组字时，不发送消息。
+   - 重连后不自动重发未完成的请求。
+6. **模型视图**：`session/models` 只读显示当前模型和可选模型。`session/configure` 只请求修改模式、服务商、模型和思考级别，不写权限模式。结果以桌面返回为准。
+7. **连接与恢复**
+   - 保留 MR4a 的安全行为：切到后台或锁屏时关闭通道，回到前台先解锁再重连。
+   - 在前台断网时，所有重试由同一个监督者负责：间隔加抖动，不同时开多条连接。连接健康和数据新旧分开显示。
+   - 重连后按第 8 节恢复：先用游标续传，`replayComplete:false` 时取快照。断线期间漏掉、无法补回的实时内容要明确标出缺口，不能静默补齐。
+   - 对话内容只放在内存里，不写入 Web 存储或磁盘。
+8. **桌面专属功能不上手机**：设置、调高权限上限、插件、记忆、项目管理等都不出现。
+9. **多语言**：文案进 `packages/i18n`，覆盖八种语言。
+10. **依赖**
+    - 优先用锁文件里已有的版本。新增依赖要精确锁版本、说明理由并核对完整性哈希。
+    - Android 侧沿用 MR4a 的离线严格校验。新增 Maven 依赖时补齐校验记录和审计。
+11. **真机配合**
+    - 能用 CDP 和 adb 自动完成的都自动完成。只有输入 PIN 和用中文输入法打一句话需要用户亲自操作。
+    - 沿用 MR4a 的进度文件方式：脚本写出 `NEED_*` 行，规划方实时转告用户。等待时间留足，配对码过期就自动换新。
+    - 用 `caffeinate -i` 防止测试期间 Mac 休眠。
+
+验证：
+
+- 手机端单元测试和组件测试，覆盖去重、分页、卡片状态、输入法组字和幂等。
+- 用正式客户端在隔离夹具上跑 `E2E-MOBILE-session-on-device` 的 Node 部分，逐项覆盖第 5 节的操作，包括流式输出途中断网再恢复。
+- Pixel 真机跑 `E2E-MOBILE-session-on-device` 的真机部分：选会话、翻历史和子智能体、用中文输入发送、追加引导、停止、三类卡片、切换模型、断网后恢复。
+- 关闭中继后单独运行桌面，并跑七个包和 20 个桌面回归文件，都不能退步。
+- 不调用付费模型。
+
+结果写入 `docs/validation/Mobile-remote-MR4b-<日期>.md`，更新看板 R30 和 `HANDOFF.md`。
+
+## 17. 待用户决定
 
 1. Android 发布签名密钥由谁保管、放在哪里（MR4c 前）。App 名称与包名已于 2026-11-24 决定：OMP Remote，`net.misterbowie.ompremote`。
 2. ~~Android 测试设备~~：2026-11-24 决定用真机 USB 调试，不装模拟器。

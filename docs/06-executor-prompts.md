@@ -268,7 +268,19 @@ MR3c 已于 2026-11-25 复审提交（`61f5be7a`），2026-11-27 交给 Codex `g
 会话界面属 MR4b，签名 APK 和发布属 MR4c。
 ```
 
-2026-11-28 已完成 Android 工程、共享 Noise/RACP 客户端、随包扫码及 Android Keystore 插件。Pixel 4 XL / API 29 使用系统 PIN 和 15 秒密钥时限。01:55 用户亲自授予相机权限，首次二维码在确认前过期。保留授权后复验，10:33 完成真机配对、锁屏断线、PIN 重连和桌面吊销，手机端的 Web 存储及受检日志通过泄漏检查。调试包已卸载。复审项 F1、F2 已加入八语验证重试及按设备名吊销的提示，手机单测 32/32。MR4a 交规划方复核，MR4b Android 会话界面另开分支。[MR4a 证据与实际退出码](validation/Mobile-remote-MR4a-20261127.md)
+2026-11-28 已完成 Android 工程、共享 Noise/RACP 客户端、随包扫码及 Android Keystore 插件。Pixel 4 XL / API 29 使用系统 PIN 和 15 秒密钥时限。01:55 用户亲自授予相机权限，首次二维码在确认前过期。保留授权后复验，10:33 完成真机配对、锁屏断线、PIN 重连和桌面吊销，手机端的 Web 存储及受检日志通过泄漏检查。调试包已卸载。复审项 F1、F2 已加入八语验证重试及按设备名吊销的提示，手机单测 32/32。2026-11-28 规划方复审通过并提交（`ec0357c7`）。[MR4a 证据与实际退出码](validation/Mobile-remote-MR4a-20261127.md)
+
+## 手机远程 MR4b：Android 会话界面（R30）
+
+MR4a 已于 2026-11-28 复审提交（`ec0357c7`），同日交给 Codex `gpt-6.2-astra`，在 `codex/mobile-remote-mr4b`（`.worktrees/mobile-remote-mr4b`）执行。
+
+```text
+在 codex/mobile-remote-mr4b 分支的 .worktrees/mobile-remote-mr4b 中执行，基线为 MR4a 提交 ec0357c7。
+先读 AGENTS.md、HANDOFF.md、docs/08-mobile-remote-plan.md 第 5、7、16、17 节、MR4a 验证记录，
+以及运行时规范第 5–8 节、安全规范、E2E-MOBILE-session-on-device 和所改目录的 AGENTS.md。
+按第 16 节第 1–11 项执行。真机步骤沿用 MR4a 的进度文件方式，由规划方转达用户操作。
+记录命令、退出码及可观察结果，更新 R30 看板和交接。签名 APK 和发布属 MR4c。
+```
 
 ## 每轮结束时要求模型回答
 
