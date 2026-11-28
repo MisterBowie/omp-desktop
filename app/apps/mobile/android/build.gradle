@@ -1,0 +1,23 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.2'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.21'
+    }
+}
+ext {
+    compileSdkVersion = 36
+    minSdkVersion = 24
+    targetSdkVersion = 36
+}
+subprojects {
+    plugins.withId('com.android.library') {
+        androidComponents.finalizeDsl { library -> library.buildToolsVersion = '36.0.0' }
+    }
+    buildscript.repositories.whenObjectAdded { repo ->
+        // Capacitor declares the Gradle Plugin Portal for its optional publishing plugin.
+        if (repo.hasProperty('url') && repo.url.host == 'plugins.gradle.org') {
+            repo.content { includeGroup 'unused.mobile.build' }
+        }
+    }
+}

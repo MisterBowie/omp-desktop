@@ -200,7 +200,11 @@ five-minute exchange. The desktop authenticates the first encrypted record.
 A pairing principal may initialize and exchange its code once. A paired phone
 must reconnect with the Host-issued device bearer. Keep only SHA-256 token
 digests on the desktop and protect the phone credential with Keychain or a
-Keystore-backed key and biometric unlock. The installation credential belongs
+Keystore-backed key. Android pairing requires a secure lock screen. Require a strong biometric
+or device credential, per-use where the OS supports it. On API 24–29 without an enrolled
+strong biometric, require an explicit system device-credential confirmation for each unlock
+and decrypt immediately with a key valid for at most 15 seconds. Erase an invalidated grant
+when the key or secure lock is lost. The installation credential belongs
 only to the desktop and the chosen relay. It grants routing capacity.
 
 A QR-issued owner can control all existing and future OMP sessions on that desktop.
@@ -586,7 +590,7 @@ separate, explicitly specified credential-management capability is added.
 |---|---|---|
 | Curious relay operator, including the project | Pin the desktop static key from the user's QR, bundle the mobile UI, require WSS and protected Noise on official and custom routes. Keep device identity, authorization and audit at the desktop. | The operator can correlate IPs, pseudonymous installation/routes, timing and sizes, and can deny service. |
 | Copied, leaked or substituted pairing link | Trusted local QR and fingerprint comparison, fragment-only local parsing, short expiry, atomic single use, replacement invalidation and desktop device inventory/revocation. | The first holder of a still-valid code can obtain the mobile owner grant. A substituted QR can point at a different desktop if the user trusts it. |
-| Lost or stolen phone | OS-protected bearer, biometric unlock, close on lock, per-device revocation of live and future connections and queued work. | A thief with an unlocked or compromised endpoint can read visible content or issue allowed actions until lock or revocation. Completed actions cannot be recalled. |
+| Lost or stolen phone | OS-protected bearer, strong biometric or device credential, close on lock, per-device revocation of live and future connections and queued work. | A thief with an unlocked or compromised endpoint can read visible content or issue allowed actions until lock or revocation. Completed actions cannot be recalled. |
 | Replay or downgrade | Pinned profile/prologue/static key, fresh ephemeral keys and counters, protected-only negotiation, idempotency keys and desktop revision checks. | Recorded traffic can be delayed or dropped. A stolen live bearer can open a fresh authenticated channel until revoked. |
 | Malicious or compromised relay injects, swaps, reorders or truncates frames | Bind route and connection in the encrypted preface. Authenticate every complete record, close on first error and keep separate state per socket. Reject relay-supplied principal, decision or fallback. | The relay can split connections, force resync or selectively suppress delivery. A preexisting endpoint compromise defeats endpoint protection. |
 | Prompt injection via phone text, tool output or plan Markdown | Render untrusted content as inert data. Only an explicit authenticated UI action can answer a live versioned card. Scope methods and enforce the ceiling at the OMP gate on every remote execution path. | Social engineering can still persuade a user to approve a harmful action within policy. |

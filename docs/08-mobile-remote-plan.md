@@ -121,7 +121,7 @@
 | MR3a 通道与权限 | 见第 12 节 | E2E-MOBILE-protected-records、operation-allowlist、owner-settles-approvals、gate-ceiling、turn-control |
 | MR3b 手机数据 | 见第 13 节 | E2E-MOBILE-versioned-plan-decision、resume-and-resync；补齐 MR3a 五个场景中延至 MR3b 的子项 |
 | MR3c 配对与界面 | 见第 14 节 | E2E-MOBILE-pair-and-revoke；设置页组件测试 |
-| MR4a Android 骨架与通道 | Capacitor Android 工程；WebView 中运行同一份受保护 Noise 通道并在设备上复验已知答案；扫码配对；设备令牌存 Android Keystore 并要求生物识别；经本地中继连上桌面 | Android 真机上配对、重连、被吊销 |
+| MR4a Android 骨架与通道 | Capacitor Android 工程。WebView 运行同一份受保护 Noise 通道并在设备上复验已知答案。手机扫码配对，使用 Android Keystore 保护设备令牌，经强生物识别或系统设备凭据验证后，通过本地中继连接桌面 | Android 真机上配对、重连、被吊销 |
 | MR4b Android 界面 | 会话列表、对话记录、工具与子智能体详情、审批卡、提问卡、计划卡、输入框（发送、引导、停止）、模型视图；复用渲染组件；前后台切换与重连 | E2E-MOBILE-session-on-device；桌面行为不变 |
 | MR4c Android 发布 | 发布签名、APK 构建与校验、GitHub Releases 分发说明 | 签名 APK 在真机安装验收 |
 | MR4i iOS | Capacitor iOS；需要 Apple 开发者账号 | 放到 Android 之后 |
@@ -261,6 +261,8 @@
 ## 15. MR4a 执行说明（交给 Codex）
 
 分支 `codex/mobile-remote-mr4a`，worktree `.worktrees/mobile-remote-mr4a`，基于 MR3c（`61f5be7a`）。本阶段建立 Android App 工程，在真机上完成第 23 号规范第 2–4 节的手机侧：受保护通道、扫码配对、凭证保护、重连和被吊销。会话界面属 MR4b，签名 APK 与发布属 MR4c。
+
+2026-11-27 真机验收时用户补充：安全锁屏为配对前提，强生物识别或系统设备凭据均可。API 30 起通过逐次密钥和 CryptoObject 接受两者；API 24–29 有强生物识别使用逐次密钥，否则每次调用系统设备凭据确认，最长 15 秒内完成密钥操作。模式在配对时固定。下文原任务书中的“按指纹”按此决定执行。详见[运行时规范第 4 节](../app/docs/spec/03-runtime/23-mobile-remote-relay.md)和[真机证据](validation/Mobile-remote-MR4a-20261127.md)。
 
 2026-11-27 核对的事实：
 

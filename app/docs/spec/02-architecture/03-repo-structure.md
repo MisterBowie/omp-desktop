@@ -9,6 +9,7 @@ Two workspaces share one repository: pnpm owns every JavaScript package
 ```text
 PI-Desktop/
 ├── apps/
+│ ├── mobile/                 # OMP Remote, bundled React/Vite UI and Capacitor Android
 │ └── desktop/                # Electron product shell
 │   ├── electron/
 │   │ ├── main/               # main process, one module per concern
@@ -88,6 +89,10 @@ Product entry:
 - host-core and sidecar process supervision
 - plugin runtime, panels, and views
 - packaging configuration
+
+### `apps/mobile`
+
+OMP Remote scans pairing offers in the bundled WebView and connects through the protected browser RACP client. The Android plugin owns per-use biometric authentication and Keystore-encrypted storage. Ordinary pnpm builds and tests use the JavaScript toolchain. Explicit Android build scripts invoke the project Gradle wrapper.
 
 ### `crates/host-core`
 Rust host services:

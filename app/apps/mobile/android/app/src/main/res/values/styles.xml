@@ -1,0 +1,7 @@
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#34705A</item>
+        <item name="android:windowBackground">#F4F6F2</item>
+    </style>
+</resources>

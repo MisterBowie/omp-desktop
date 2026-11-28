@@ -85,7 +85,7 @@ record          = (ciphertextLength:u16be || AEAD(chunk plaintext))+
 Electron 和内置 Capacitor WebView 均使用基线锁定的三个 2.4.0 版本依赖，即 `@noble/curves` X25519、`@noble/ciphers` ChaCha20-Poly1305、`@noble/hashes` SHA-256/HMAC。
 上游公开封装固定了 Paseo prologue 并含旧式协商，产品只引入受保护模块。
 两种移动系统均使用 `Uint8Array`、`TextEncoder`、严格 `TextDecoder` 和平台安全随机源 `crypto.getRandomValues`，无需 WebView 原生 WebCrypto 提供 ChaCha20-Poly1305。
-设备凭证由原生安全存储和生物识别保护，App 的可执行代码随安装包分发。
+设备凭证由原生安全存储和第 4 节规定的用户身份验证保护。App 的可执行代码随安装包分发。
 
 MR3 必须使用固定 fixture 中 `cacophony.txt` 和 `noise-c-basic.txt` 两组 NK 向量及其原始 prologue，比对握手消息 1、2、双向传输密文及向量给出的握手摘要。
 项目 prologue、首条认证记录与分块边界使用下列独立复算的已知答案。先在 Node 逐字节比对，MR4 再在 iOS/Android WebView 比对。
@@ -142,8 +142,9 @@ MR3 必须使用固定 fixture 中 `cacophony.txt` 和 `noise-c-basic.txt` 两�
    处理函数使用认证后的配对摘要，兑换时再次校验范围及过期时间，在同一事务中消费配对码并创建一条 `owner` 设备记录。
    在 Noise 内一次性返回 `{deviceId,deviceToken,roles}`，原连接保持无权限。回包后关闭，手机用 `pdt1.` 设备令牌（32 个随机字节）在全新连接的前导消息中认证。
    兑换回复丢失须重新出码，桌面可在设备列表吊销已签发的记录。
+   如果手机已收到授权但未能加密保存凭证，手机会显示配对时的设备名，并提示用户在桌面设置的设备列表中吊销该项后重新配对。
 4. 桌面凭证表只保存令牌的 SHA-256 摘要。桌面静态私钥单独保存在操作系统保护的产品存储，设备授权绑定签发桌面和中继配对来源。
-   手机使用 iOS Keychain，或以 Android Keystore 中的密钥加密保存 bearer，要求系统验证用户在场并以生物识别解锁。禁止写入 Web 存储、备份、日志或崩溃报告。
+   手机使用 iOS Keychain，或以 Android Keystore 密钥加密 bearer。配对要求安全锁屏。用户通过强生物识别或系统设备凭据解锁，系统支持时每次使用密钥都验证。Android API 30 起使用允许 BIOMETRIC_STRONG 或 DEVICE_CREDENTIAL 的逐次授权密钥及 BiometricPrompt CryptoObject。API 24–29 在配对时选择模式并随密文保存公开的模式标志。已录入强生物识别时使用逐次 CryptoObject；否则每次解锁显式调用系统设备凭据确认，并在最长 15 秒的有效期内立即解密。安全锁屏移除或密钥失效时重新配对。禁止写入 Web 存储、备份、日志或崩溃报告。
    锁定 App 即关闭认证通道。更换公钥或中继须重新扫码。
 5. 桌面设备列表展示 `deviceId`、限长的用户标签、角色、来源、创建、最近使用和吊销时间。吊销持久作废其授权，关闭**全部**该设备连接与订阅，取消它尚在排队的回合。吊销与变更准入串行判定，实际派发时复查。
    其他设备独立。已运行回合按桌面停止或事件处置策略处理，晚到事件不能重启该回合。
@@ -151,6 +152,8 @@ MR3 必须使用固定 fixture 中 `cacophony.txt` 和 `noise-c-basic.txt` 两�
 扫码兑换接受非空设备名称，最多 80 个 Unicode 码点，排除控制字符。签发的 owner 可访问签发桌面现有及今后创建的全部 OMP 会话。
 原先列举会话 ID 的授权保留原有范围。离线时仍可管理设备，包括曾经选择的其他中继来源。
 启动时在恢复排队记录后补完中断的吊销清理。换码、到期、兑换、关闭访问或退出进程都会作废待用码。桌面窗口重新加载后，需要重新生成二维码才能再次显示。
+
+Android 扫码页在确认前展示中继来源和桌面公钥指纹。进入后台或锁屏销毁已认证文档及连接。旧版 Android 的系统设备凭据界面在兑换配对码或重连之前打开。桌面以受保护的 `auth_error`（`UNAUTHORIZED`）通知吊销，手机收到后清除配对；普通断线保留本地密文。
 
 ## 5. 手机操作目录
 

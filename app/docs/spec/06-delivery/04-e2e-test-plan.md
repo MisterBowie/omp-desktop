@@ -8610,11 +8610,19 @@ condition for its milestone. [Mobile protocol](../03-runtime/23-mobile-remote-re
 ### E2E-MOBILE-pair-on-device
 
 - **MR4** Use the bundled app on iOS and Android simulators and physical devices. Compare the pinned
-  bytes, scan the QR, lock/unlock with biometrics, background and foreground the app, then revoke on
+  bytes, scan the QR, lock/unlock with a strong biometric or device credential, background and foreground the app, then revoke on
   desktop. Inspect Web storage and logs using synthetic markers.
 - **Expected** WebViews match Node's vectors. The protected credential survives an authorized unlock
   without appearing in Web storage or logs. Lock closes the channel. Foreground reconnect requires
   the pinned desktop and a live device grant. A revoked device returns to pairing.
+
+- **Android MR4a** Use a per-run debug CA and USB reverse port. Compare both published vectors,
+  OMP known answers and eight rejection cases between Node and the debug WebView. Start the scanner
+  with camera permission revoked. The user grants camera access in the Android prompt, scans the
+  QR and compares the relay origin and full desktop fingerprint before confirming. Authorize storage
+  and unlock using the selected system authenticator. Record secure-lock status, both authenticator
+  results, the mode saved at pairing and any validity window. Read the session count after reconnect,
+  revoke on desktop and inspect app-process logs, Web storage and the merged release manifest.
 
 ### E2E-MOBILE-session-on-device
 

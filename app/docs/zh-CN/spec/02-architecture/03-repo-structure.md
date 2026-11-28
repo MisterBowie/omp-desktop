@@ -10,6 +10,7 @@
 ```text
 PI-Desktop/
 ├── apps/
+│ ├── mobile/                 # OMP Remote，React/Vite 与 Capacitor Android 工程
 │ └── desktop/                # Electron 产品外壳
 │   ├── electron/
 │   │ ├── main/               # 主进程，每个关注点一个模块
@@ -73,6 +74,10 @@ PI-Desktop/
 - host-core 与 sidecar 进程监管
 - 插件运行时、面板与视图
 - 打包配置
+
+### `apps/mobile`
+
+OMP Remote 在随包 WebView 中解析二维码并通过受保护的浏览器 RACP 客户端连接桌面。Android 插件负责每次生物识别和 Keystore 密文。常规 pnpm 构建与测试只使用 JavaScript 工具链。显式的 Android 构建脚本调用本工程 Gradle wrapper。
 
 ### `crates/host-core`
 Rust 宿主服务：

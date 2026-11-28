@@ -1,0 +1,7 @@
+/android/.gradle/
+/android/**/build/
+/android/local.properties
+/android/app/src/debug/res/raw/
+/android/app/src/debug/res/xml/
+/dist/
+/build/

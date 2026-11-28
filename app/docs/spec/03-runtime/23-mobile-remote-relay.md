@@ -145,7 +145,7 @@ Capacitor WebView. The upstream public wrapper fixes Paseo's prologue and carrie
 negotiation. Import only the protected modules. The same byte implementation runs with `Uint8Array`,
 `TextEncoder`, fatal `TextDecoder` and the platform CSPRNG (`crypto.getRandomValues`) on both mobile
 OSes. This avoids dependence on WebView support for WebCrypto ChaCha20-Poly1305. Native storage and
-biometric user presence protect the device credential. The relay supplies no executable app code.
+the user authentication described in section 4 protect the device credential. The relay supplies no executable app code.
 
 MR3 must match both published `cacophony.txt` and `noise-c-basic.txt` NK cases in the pinned fixture
 using their original prologues. Compare message 1/2, both directions' ciphertext and the handshake
@@ -229,13 +229,20 @@ token on the relay upgrade, in the query, subprotocol, control channel or Noise 
    `{deviceId,deviceToken,roles}` once inside Noise. The pairing connection never becomes
    privileged. Close after the result and reconnect from scratch with the `pdt1.` device token (32
    random bytes) in the preface. A lost exchange response requires a new offer. The desktop lists
-   the issued device for revocation.
+   the issued device for revocation. If the phone receives the grant but cannot seal it, it shows
+   the device label and asks the user to revoke that entry in the desktop settings device list before pairing again.
 4. Persist only SHA-256 token digests in the desktop credential store. Store the desktop static
    private key separately in OS-protected product storage. Bind the device grant to its desktop and
    relay enrollment origin. Phones store the bearer in iOS Keychain or encrypted under an Android
-   Keystore key with OS user-presence protection and biometric unlock. Keep it out of Web storage,
-   backups, logs and crash reports. Locking the app closes the authenticated channel. Key or relay
-   replacement requires a new QR.
+   Keystore key. Require a secure lock screen and a strong biometric or device credential, per-use
+   where the OS supports it. On Android 30+ bind a BiometricPrompt CryptoObject to a per-operation
+   key accepting BIOMETRIC_STRONG or DEVICE_CREDENTIAL. On API 24–29 choose the mode at pairing.
+   An enrolled strong biometric uses a per-use CryptoObject. Otherwise explicitly confirm the
+   system device credential for each unlock, then decrypt immediately with a key valid for at most
+   15 seconds. Store the public mode alongside the AEAD-protected pinned route and bearer. Clear
+   transient credentials when the connection closes. A missing secure lock or invalidated key
+   requires pairing again. Exclude Web storage, backups, logs and crash reports. Changing the
+   desktop key or relay also requires a new QR.
 5. Desktop device management lists `deviceId`, bounded user label, roles, origin, creation, last
    seen and revocation time. Revoking a device durably invalidates its grant, closes **all** its
    live channels/subscriptions and cancels its queued turns. Serialize revocation against mutation
@@ -248,6 +255,13 @@ Existing grants that enumerate session IDs keep their scope. Grant management re
 offline, including for previously selected relay origins. Startup completes interrupted queue
 cleanup after restoring the broker. Replacement, expiry, exchange, disable and process exit each
 invalidate the outstanding offer. After a renderer reload, generate another QR to display it.
+
+Before exchange, the Android scanner shows the relay origin and desktop public-key fingerprint for
+the user to compare with the desktop.
+Backgrounding or locking destroys an authenticated document and its socket. The system device
+credential sheet on older Android opens before the pairing exchange or transport reconnect. The
+desktop sends a protected `auth_error` with `UNAUTHORIZED` on revocation. A network disconnect
+preserves the sealed record for a new, authenticated unlock.
 
 ## 5. Phone operation catalog
 

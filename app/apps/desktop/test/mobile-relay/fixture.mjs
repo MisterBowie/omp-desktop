@@ -76,7 +76,7 @@ export async function fixture({ limits, firstPair = false, now } = {}) {
   const sessionDir = ensureSessionStateDir(dataDir);
   const sockets = new Set();
   let relayConnections = 0;
-  const edge = tls.createServer({ key: readFileSync(tlsKey), cert: readFileSync(cert) }, external => {
+  const edge = tls.createServer({ key: readFileSync(tlsKey), cert: readFileSync(process.env.OMP_E2E_TLS_CERT ?? cert) }, external => {
     relayConnections++;
     const inner = net.connect(port, "127.0.0.1");
     for (const [source, other] of [[external, inner], [inner, external]]) {
@@ -207,7 +207,7 @@ export async function fixture({ limits, firstPair = false, now } = {}) {
       phones.push(p);
       return p;
     }
-    return { id, dir, project, dataDir, host, bridge, bind, code, hooks, expiryEvents, broker: () => broker, relay: () => relay, vault, route, store, settings,
+    return { id, dir, project, dataDir, host, bridge, bind, code, liveTlsConnections: () => sockets.size / 2, hooks, expiryEvents, broker: () => broker, relay: () => relay, vault, route, store, settings,
       createSession, configure, issue, phone, invoke, raw, desktop, terminal, provider, errors, close };
   } catch (error) { await close(); throw error; }
 }

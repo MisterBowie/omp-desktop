@@ -1,4 +1,4 @@
-import { RacpError } from "@pi-desktop/agent-host";
+import { RacpError } from "@pi-desktop/shared/racp-error";
 import {
   RACP_EVENT_NOTIFICATION,
   RACP_INITIALIZED_NOTIFICATION,
@@ -10,7 +10,7 @@ import {
   type RacpInitializeParams,
   type RacpInitializeResult,
   type RacpRemoteError,
-} from "@pi-desktop/shared";
+} from "@pi-desktop/shared/racp";
 
 import {
   encodeFrame,
@@ -55,6 +55,8 @@ export type RacpClientOptions = {
   log?: (level: "info" | "warn", message: string, data?: Record<string, unknown>) => void;
   requestTimeoutMs?: number;
   maxReceiveBytes?: number;
+  capabilities?: RacpInitializeParams["capabilities"];
+  validateInitialize?: (result: RacpInitializeResult) => void;
   reconnect?: { enabled: boolean; baseDelayMs?: number; maxDelayMs?: number; maxAttempts?: number };
   sleep?: (ms: number) => Promise<void>;
 };
@@ -169,9 +171,10 @@ export class RacpClient {
       client: this.options.client,
       bindings: ["RACP-WS"],
       ...(this.options.maxReceiveBytes ? {maxReceiveBytes: this.options.maxReceiveBytes} : {}),
-      capabilities: { eventReplay: true, approvals: true, inputRequests: true, turnQueue: true, hostEvents: true, history: true, terminal: true },
+      capabilities: this.options.capabilities ?? { eventReplay: true, approvals: true, inputRequests: true, turnQueue: true, hostEvents: true, history: true, terminal: true },
     };
     const result = await this.send<RacpInitializeResult>(transport, "connection/initialize", params);
+    this.options.validateInitialize?.(result);
     transport.send(encodeFrame({ jsonrpc: "2.0", method: RACP_INITIALIZED_NOTIFICATION, params: {} }));
     this.initializeResult = result;
     return result;

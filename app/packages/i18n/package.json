@@ -13,6 +13,10 @@
     "./locales/en": {
       "types": "./dist/locales/en/index.d.ts",
       "import": "./dist/locales/en/index.js"
+    },
+    "./mobile": {
+      "types": "./dist/mobile.d.ts",
+      "import": "./dist/mobile.js"
     }
   },
   "scripts": {

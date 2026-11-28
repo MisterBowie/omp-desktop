@@ -1,0 +1,7 @@
+{
+  "appId": "net.misterbowie.ompremote",
+  "appName": "OMP Remote",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "server": { "hostname": "localhost", "androidScheme": "https" }
+}

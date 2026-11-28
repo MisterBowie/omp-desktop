@@ -11,6 +11,10 @@ export function isMobileRelayUrl(value: unknown): value is string {
   } catch { return false; }
 }
 
+export function isMobileDeviceLabel(value: unknown): value is string {
+  return typeof value === "string" && !!value.trim() && [...value].length <= 80 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
+}
+
 export interface MobileRemoteDevice {
   enrollment: string;
   deviceId: string;

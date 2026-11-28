@@ -13,6 +13,14 @@
     "./test-harness": {
       "types": "./dist/test-harness.d.ts",
       "import": "./dist/test-harness.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    },
+    "./mobile-client": {
+      "types": "./dist/mobile-client.d.ts",
+      "import": "./dist/mobile-client.js"
     }
   },
   "scripts": {
@@ -25,7 +33,8 @@
     "@pi-desktop/agent-host": "workspace:*",
     "@pi-desktop/shared": "workspace:*",
     "typebox": "^1.3.13",
-    "ws": "8.21.1"
+    "ws": "8.21.1",
+    "@pi-desktop/mobile-relay": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

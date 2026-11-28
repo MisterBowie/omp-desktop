@@ -21,6 +21,18 @@
     "./theme": {
       "types": "./dist/theme.d.ts",
       "import": "./dist/theme.js"
+    },
+    "./racp": {
+      "types": "./dist/racp.d.ts",
+      "import": "./dist/racp.js"
+    },
+    "./racp-error": {
+      "types": "./dist/racp-error.d.ts",
+      "import": "./dist/racp-error.js"
+    },
+    "./mobile-remote": {
+      "types": "./dist/mobile-remote.d.ts",
+      "import": "./dist/mobile-remote.js"
     }
   },
   "scripts": {

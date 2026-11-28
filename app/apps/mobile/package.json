@@ -1,0 +1,31 @@
+{
+  "name": "@pi-desktop/mobile",
+  "version": "0.1.8",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "android:debug": "pnpm -r --filter '@pi-desktop/mobile...' build && ./scripts/android-build.sh :app:assembleDebug",
+    "android:fixture": "pnpm -r --filter '@pi-desktop/mobile^...' build && vite build --mode device-test --outDir build/device-test && ./scripts/android-build.sh -PdeviceFixture=true :app:assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@pi-desktop/i18n": "workspace:*",
+    "@pi-desktop/mobile-relay": "workspace:*",
+    "@pi-desktop/racp": "workspace:*",
+    "@pi-desktop/shared": "workspace:*",
+    "jsqr": "1.4.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.6",
+    "vitest": "4.1.12"
+  }
+}

@@ -1,0 +1,65 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace 'net.misterbowie.ompremote'
+    compileSdk rootProject.ext.compileSdkVersion
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'net.misterbowie.ompremote'
+        minSdk rootProject.ext.minSdkVersion
+        targetSdk rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName '0.1.8'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions { jvmTarget = '21' }
+    sourceSets.debug.assets.srcDir layout.buildDirectory.dir('web-assets/debug')
+    sourceSets.release.assets.srcDir layout.buildDirectory.dir('web-assets/release')
+    sourceSets.debug.res.srcDir layout.buildDirectory.dir('fixture-res')
+}
+['debug', 'release'].each { variant ->
+    def isFixture = variant == 'debug' && providers.gradleProperty('deviceFixture').isPresent()
+    def web = file(isFixture ? '../../build/device-test' : '../../dist')
+    def bundled = tasks.register("copy${variant.capitalize()}Web", Sync) {
+        from(web) { into 'public' }
+        into layout.buildDirectory.dir("web-assets/$variant")
+        doFirst {
+            if (!new File(web, 'index.html').isFile()) throw new GradleException('Build the mobile web bundle first')
+        }
+    }
+    tasks.matching { it.name == "pre${variant.capitalize()}Build" }.configureEach { dependsOn(bundled) }
+}
+def fixtureCa = providers.environmentVariable('OMP_MOBILE_TEST_CA')
+def debugTrust = tasks.register('prepareDebugTrust') {
+    def output = layout.buildDirectory.dir('fixture-res')
+    outputs.dir(output)
+    if (fixtureCa.isPresent()) inputs.file(fixtureCa.get())
+    inputs.property('withCa', fixtureCa.isPresent())
+    doLast {
+        def res = output.get().asFile
+        delete res
+        def xml = new File(res, 'xml/mobile_network_security.xml')
+        xml.parentFile.mkdirs()
+        def config = '<network-security-config><base-config cleartextTrafficPermitted="false"><trust-anchors><certificates src="system"/></trust-anchors></base-config>'
+        if (fixtureCa.isPresent()) {
+            def cert = file(fixtureCa.get()).withInputStream {
+                java.security.cert.CertificateFactory.getInstance('X.509').generateCertificate(it)
+            }
+            def raw = new File(res, 'raw/mobile_test_ca.der')
+            raw.parentFile.mkdirs()
+            raw.bytes = cert.encoded
+            config += '<debug-overrides><trust-anchors><certificates src="@raw/mobile_test_ca"/></trust-anchors></debug-overrides>'
+        }
+        xml.text = config + '</network-security-config>'
+    }
+}
+tasks.matching { it.name == 'preDebugBuild' }.configureEach { dependsOn(debugTrust) }
+dependencies {
+    implementation project(':capacitor-android')
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.biometric:biometric:1.1.0'
+}

@@ -1,3 +1,4 @@
+import { isMobileDeviceLabel } from "@pi-desktop/shared/mobile-remote";
 import { randomUUID } from "node:crypto";
 
 import { AgentHost, RacpError, type Principal } from "@pi-desktop/agent-host";
@@ -346,8 +347,7 @@ export class RacpServer {
     if (mobile && connection.auth.kind === "pairing") {
       if (method !== "connection/pair") throw new RacpError("FORBIDDEN", "only pairing is available");
       const label = (params as { deviceLabel?: unknown } | null)?.deviceLabel;
-      if (!params || Object.keys(params).length !== 1 || typeof label !== "string" || !label.trim() ||
-          [...label].length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(label)) {
+      if (!params || Object.keys(params).length !== 1 || !isMobileDeviceLabel(label)) {
         throw new RacpError("INVALID_ARGUMENT", "invalid device label");
       }
       const paired = mobile.exchange(connection.auth.tokenHash, label.trim());

@@ -25,6 +25,10 @@ export function attachDataSocket(socket: WebSocket, route: { relayUrl: string; s
     clearTimeout(deadline);
     socket.close(code, reason);
   };
+  function rejectCredential() {
+    try { channel.send('{"type":"auth_error","v":1,"code":"UNAUTHORIZED"}'); }
+    finally { close(4001, "authentication failed"); }
+  }
   async function admit(text: string) {
     try {
       const auth = JSON.parse(text);
@@ -36,14 +40,18 @@ export function attachDataSocket(socket: WebSocket, route: { relayUrl: string; s
       // race the auth_ok boundary, even with a synchronous credential store.
       await new Promise<void>(resolve => setImmediate(resolve));
       if (phase !== "authenticating") return;
-      if (!identity) throw Error();
+      if (!identity) { rejectCredential(); return; }
       if (identity.kind === "device") {
-        if (!store.device(identity.device.deviceId)) throw Error();
+        if (!store.device(identity.device.deviceId)) { rejectCredential(); return; }
         identity.principal.relay = { enrollment: store.enrollment, deviceId: identity.device.deviceId };
       } else if (!await store.findPairing(identity.tokenHash)) throw Error();
       if (phase !== "authenticating") return;
       const admitted = server.accept(identity, {
-        send: text => channel.send(text), close,
+        send: text => channel.send(text),
+        close(code, reason) {
+          if (phase === "accepted" && code === 4001) rejectCredential();
+          else close(code, reason);
+        },
         onMessage: handler => { onMessage = handler; }, onClose: handler => { onClose = handler; },
       });
       if (!admitted) return;
