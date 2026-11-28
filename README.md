@@ -120,6 +120,8 @@ Download the package for your platform from the
 
 Each release publishes `SHA256SUMS.txt` for checking downloads.
 
+Android pairing requires a mobile-enabled desktop. [OMP Remote installation and pairing guide](docs/omp-remote-android.md)
+
 **macOS.** Builds are not signed or notarized yet. If macOS refuses to open the
 app, allow it under **System Settings → Privacy & Security**. If macOS reports
 that the app is damaged, move it to `/Applications` and run:

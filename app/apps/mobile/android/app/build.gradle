@@ -1,6 +1,17 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
+def desktopVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../../../package.json')).version
+def parts = desktopVersion =~ /^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$/
+def candidate = providers.environmentVariable('OMP_REMOTE_CANDIDATE').getOrElse('1')
+if (!parts.matches() || parts.group(1).toInteger() > 209 || !(candidate ==~ /[1-9][0-9]{0,2}/)) {
+    throw new GradleException('Expected desktop version 0–209.0–99.0–99 and OMP_REMOTE_CANDIDATE 1–999')
+}
+def versionBase = parts.group(1).toInteger() * 10000 + parts.group(2).toInteger() * 100 + parts.group(3).toInteger()
+def keystorePath = providers.environmentVariable('OMP_REMOTE_KEYSTORE_PATH').orNull
+def keystorePassword = providers.environmentVariable('OMP_REMOTE_KEYSTORE_PASSWORD').orNull
+def releaseAlias = providers.environmentVariable('OMP_REMOTE_KEY_ALIAS').orNull
+
 android {
     namespace 'net.misterbowie.ompremote'
     compileSdk rootProject.ext.compileSdkVersion
@@ -9,8 +20,23 @@ android {
         applicationId 'net.misterbowie.ompremote'
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName '0.1.8'
+        versionName desktopVersion
+        versionCode versionBase * 1000 + candidate.toInteger()
+    }
+    signingConfigs {
+        release {
+            storeType 'PKCS12'
+            if (keystorePath) storeFile file(keystorePath)
+            storePassword keystorePassword
+            keyAlias releaseAlias
+            keyPassword keystorePassword
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false
+            signingConfig signingConfigs.release
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
@@ -20,6 +46,15 @@ android {
     sourceSets.debug.assets.srcDir layout.buildDirectory.dir('web-assets/debug')
     sourceSets.release.assets.srcDir layout.buildDirectory.dir('web-assets/release')
     sourceSets.debug.res.srcDir layout.buildDirectory.dir('fixture-res')
+}
+// AGP can emit an unsigned APK for an incomplete signingConfig. Gate release
+// tasks even when Gradle can reuse a previously signed output.
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!keystorePath || !file(keystorePath).isFile() || !keystorePassword || !releaseAlias) {
+            throw new GradleException('Release requires OMP_REMOTE_KEYSTORE_PATH, OMP_REMOTE_KEYSTORE_PASSWORD and OMP_REMOTE_KEY_ALIAS')
+        }
+    }
 }
 ['debug', 'release'].each { variant ->
     def isFixture = variant == 'debug' && providers.gradleProperty('deviceFixture').isPresent()

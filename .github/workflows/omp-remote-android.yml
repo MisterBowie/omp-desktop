@@ -1,0 +1,113 @@
+name: OMP Remote Android candidate
+
+on:
+  push:
+    tags: ['omp-remote-check-*']
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    if: github.repository == 'MisterBowie/omp-desktop' && github.event.created
+    runs-on: ubuntu-24.04
+    environment: omp-remote-release
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the verified Node 24 distribution
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=node-v24.14.0-linux-x64.tar.xz
+          curl --fail --silent --show-error --location --proto '=https' \
+            "https://nodejs.org/download/release/v24.14.0/$archive" -o "$archive"
+          echo "41cd79bb7877c81605a9e68ec4c91547774f46a40c67a17e34d7179ef11729df  $archive" | sha256sum --check
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/node-v24.14.0-linux-x64/bin" >> "$GITHUB_PATH"
+
+      - name: Bind the tag to the desktop version and Android candidate number
+        run: |
+          version="$(node -p "require('./app/package.json').version")"
+          candidate="${GITHUB_REF_NAME##*-}"
+          if ! [[ "$candidate" =~ ^[1-9][0-9]{0,2}$ && "$GITHUB_REF_NAME" == "omp-remote-check-$version-$candidate" ]]; then
+            echo "Expected omp-remote-check-$version-<1..999>" >&2
+            exit 1
+          fi
+          echo "OMP_REMOTE_CANDIDATE=$candidate" >> "$GITHUB_ENV"
+          echo "APK_NAME=OMP-Remote-$version-$candidate.apk" >> "$GITHUB_ENV"
+
+      - name: Install the pinned pnpm from the npm registry
+        run: |
+          test "$(node -p "require('./app/package.json').packageManager")" = pnpm@10.34.5
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' \
+            https://registry.npmjs.org/pnpm/-/pnpm-10.34.5.tgz -o pnpm.tgz
+          echo 'a4ee05f2f73658255bd6a89859c065a45c28a57daefae2c893a168ee2b73168c37b91e83e57ea67654ad03f03031746430e8bce38e362e042605fb8abc80192e  pnpm.tgz' | sha512sum --check
+          mkdir mobile-pnpm
+          tar -xzf pnpm.tgz -C mobile-pnpm
+          ln -s package/bin/pnpm.cjs mobile-pnpm/pnpm
+          echo "$RUNNER_TEMP/mobile-pnpm" >> "$GITHUB_PATH"
+
+      - name: Build the production mobile web bundle
+        working-directory: app
+        env:
+          npm_config_registry: https://registry.npmjs.org
+        run: |
+          test "$(pnpm --version)" = 10.34.5
+          pnpm --filter '@pi-desktop/mobile...' install --frozen-lockfile
+          pnpm -r --filter '@pi-desktop/mobile...' build
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          verify-signature: true
+
+      - name: Install Android SDK 36 and build tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            'platforms;android-36' 'build-tools;36.0.0'
+
+      - name: Sign the release APK
+        working-directory: app/apps/mobile
+        env:
+          OMP_REMOTE_KEYSTORE_BASE64: ${{ secrets.OMP_REMOTE_KEYSTORE_BASE64 }}
+          OMP_REMOTE_KEYSTORE_PASSWORD: ${{ secrets.OMP_REMOTE_KEYSTORE_PASSWORD }}
+          OMP_REMOTE_KEY_ALIAS: ${{ secrets.OMP_REMOTE_KEY_ALIAS }}
+        run: |
+          umask 077
+          OMP_REMOTE_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/omp-remote.XXXXXXXX")"
+          export OMP_REMOTE_KEYSTORE_PATH
+          trap 'rm -f -- "$OMP_REMOTE_KEYSTORE_PATH"' EXIT
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          data = base64.b64decode(os.environ["OMP_REMOTE_KEYSTORE_BASE64"], validate=True)
+          Path(os.environ["OMP_REMOTE_KEYSTORE_PATH"]).write_bytes(data)
+          PY
+          unset OMP_REMOTE_KEYSTORE_BASE64
+          sh scripts/build-release.sh
+
+      - name: Verify the signer, manifest and packaged content
+        working-directory: app/apps/mobile
+        run: |
+          out="$RUNNER_TEMP/omp-remote-candidate"
+          mkdir "$out"
+          cp android/app/build/outputs/apk/release/app-release.apk "$out/$APK_NAME"
+          python3 scripts/verify-release.py "$out/$APK_NAME" --candidate "$OMP_REMOTE_CANDIDATE" | tee "$out/SHA256SUMS.txt"
+          (cd "$out" && sha256sum --check SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ github.ref_name }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/omp-remote-candidate/*.apk
+            ${{ runner.temp }}/omp-remote-candidate/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7

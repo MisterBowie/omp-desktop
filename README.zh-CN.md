@@ -98,6 +98,8 @@ OMP Desktop 在桌面工作区中运行 Oh My Pi（OMP）智能体。应用自�
 
 每个版本都附带 `SHA256SUMS.txt`，可用于校验下载文件。
 
+Android 配对需要支持手机远程的桌面版。[OMP Remote 安装与配对指南](docs/omp-remote-android.zh-CN.md)
+
 **macOS：** 安装包暂未签名和公证。如果系统拒绝打开，可在**系统设置 → 隐私与安全性**中允许。
 如果提示应用已损坏，把应用移到 `/Applications` 后执行：
 
